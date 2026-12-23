@@ -1,5 +1,5 @@
 # AzadLedger
-the right we deserve 
+The right we deserve 
 # AzadLedger — Autonomous Agentic Legal Enforcement Engine
 
 > **HackX 2026 | Initial Product Concept Submission**  
@@ -15,20 +15,19 @@ the right we deserve
 ---
 
 ## 2. Problem Statement
-Across rural Sindh’s brick kilns and agricultural estates—and similarly across Punjab, India, Bangladesh, Nepal, and parts of Africa—thousands of families, especially women and children, remain trapped in generational unpaid labor over inflated advance loans (*peshgi*).
+Across rural Sindh, thousands of families working in brick kilns and agricultural estates remain trapped in generational bonded labour through exploitative advance loans (peshgi). Their debts are often recorded in private, handwritten ledgers, making it difficult to challenge inflated balances, unpaid wages, and illegal deductions.
 
-**Bonded labor is already illegal.** Under the **Sindh Bonded Labour System (Abolition) Act, 2015**:
-- **Section 6:** Bonded debts are legally **extinguished**.
-- **Section 11:** Forcing bonded labor carries **2–5 years imprisonment** and/or a minimum fine of **Rs. 100,000**.
-- **Section 15:** **District Vigilance Committees (DVCs)** are mandated to enforce rescue and rehabilitate freed workers.
-- **Minimum Wage Benchmark:** Effective July 1, 2026, Sindh’s official unskilled adult minimum wage is **Rs. 43,000/month**.
+Although bonded labour is illegal in Pakistan, many workers cannot access justice because the process of escaping exploitation is slow, complicated, and difficult to navigate. Four major gaps keep families trapped:
 
-Yet families remain trapped due to four operational bottlenecks:
-1. **Manipulated Debt Records:** Loans exist only in landlords’ private handwritten ledgers (*khatas*) with illegal compound interest and zero verifiable wage trail.
-2. **Overwhelmed Legal Capacity:** Compiling wage audits and drafting statutory petitions manually takes 3–4 hours per family.
-3. **Stalled Bureaucratic Follow-Up:** Complaints sent to local officials or DVCs frequently go unanswered with no automated escalation clock.
-4. **Post-Rescue Relapse:** Freed families often lack CNICs, birth certificates, or emergency credit—forcing them back into debt when illness or crisis strikes.
+Manipulated Debt Records: Workers have little means to verify their actual debt, wages, or deductions against employers' private records.
 
+Limited Legal Support: Human rights organisations and lawyers face heavy workloads, while preparing evidence and legal complaints manually is time-consuming.
+
+Lack of Accountability: Complaints can remain unanswered by authorities, with limited visibility into their progress or follow-up.
+
+Relapse After Rescue: Even after being freed, families may lack identity documents, access to essential services, and financial support, leaving them vulnerable to exploitation again.
+
+The real problem is not the absence of laws—it is the gap between legal protection and actual freedom. Workers need more than rescue; they need a reliable path from reporting exploitation to receiving legal support, government intervention, and long-term rehabilitation.
 ---
 
 ## 3. Target Audience
