@@ -1,0 +1,38 @@
+# Database only (recommended while learning):   docker compose up -d db
+# Everything in containers:                     docker compose --profile full up --build
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: azad_ledger
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-azad_ledger}   # change this outside your own computer
+      POSTGRES_DB: azad_ledger
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U azad_ledger"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    profiles: ["full"]
+    build: ./backend
+    env_file: ./backend/.env
+    environment:
+      DATABASE_URL: postgresql+psycopg://azad_ledger:${POSTGRES_PASSWORD:-azad_ledger}@db:5432/azad_ledger
+      # The website is published to this computer only (see "ports" below), so requests arrive from Docker's own network.
+      OPEN_DASHBOARDS_NETWORK: 127.0.0.0/8,172.16.0.0/12
+    depends_on:
+      db: { condition: service_healthy }
+    volumes: ["evidence:/app/storage"]
+
+  frontend:
+    profiles: ["full"]
+    build: ./frontend
+    ports: ["127.0.0.1:5173:80"]
+    depends_on: ["backend"]
+
+volumes:
+  pgdata:
+  evidence:

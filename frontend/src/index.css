@@ -1,0 +1,70 @@
+@import "tailwindcss";
+@import "@fontsource-variable/commissioner/wght.css";
+
+/* Colour comes from ajrak, the block-printed cloth of Sindh: indigo and madder dyes on undyed white cotton. */
+@theme {
+  --font-sans: "Commissioner Variable", system-ui, sans-serif;
+  --font-doc: "Literata Variable", Georgia, serif;
+  --font-nastaliq: "Noto Nastaliq Urdu", "Jameel Noori Nastaleeq", serif;
+  --font-naskh: "Noto Naskh Arabic", "MB Lateefi", "Segoe UI", serif;
+  --color-indigo-950: #121838;
+  --color-indigo-900: #1b2350;
+  --color-indigo-700: #2c3a80;
+  --color-indigo-600: #3a4ba3;
+  --color-indigo-200: #c3caea;
+  --color-indigo-100: #e1e5f5;
+  --color-indigo-50: #f1f3fb;
+  --color-madder-800: #7c1b23;
+  --color-madder-700: #a3262f;
+  --color-madder-100: #f7dedf;
+  --color-madder-50: #fcf1f1;
+  --color-haldi-800: #6f4700;
+  --color-haldi-600: #a86c00;
+  --color-haldi-100: #fbe9c6;
+  --color-neem-800: #1d5238;
+  --color-neem-600: #2f7a56;
+  --color-neem-100: #d7efe2;
+  --color-ink: #1c2138;
+  --color-soft: #565d78;
+  --color-line: #d8dcea;
+  --color-mist: #eceff7;
+}
+
+@layer base {
+  html { color: var(--color-ink); background: #fff; -webkit-text-size-adjust: 100%; }
+  body { font-family: var(--font-sans); font-size: 15px; line-height: 1.5; }
+  button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 3px solid var(--color-indigo-600); outline-offset: 2px; border-radius: 3px; }
+  .on-indigo :focus-visible { outline-color: #fff; }
+  input, select, textarea { font: inherit; }
+  @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+}
+
+@layer components {
+  /* Script-specific type. Urdu readers expect Nastaliq; Sindhi and Pashto are normally set in Naskh. */
+  .lang-en { font-family: var(--font-sans); line-height: 1.5; }
+  .lang-ur { font-family: var(--font-nastaliq); line-height: 2.15; }
+  .lang-sd, .lang-ps { font-family: var(--font-naskh); line-height: 1.8; }
+  .lang-ur .num, .lang-sd .num, .lang-ps .num { font-family: var(--font-sans); direction: ltr; unicode-bidi: isolate; }
+  .ajrak { height: 18px; background: var(--color-madder-700) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='18'%3E%3Cpath d='M0 0h36v1.500H0zM0 16.500h36V18H0z' fill='%23fff'/%3E%3Cpath d='M9 2.500l1.900 4.600 4.600 1.900-4.600 1.900L9 15.500l-1.900-4.600L2.500 9l4.600-1.900z' fill='%23fff'/%3E%3Ccircle cx='9' cy='9' r='2' fill='%23121838'/%3E%3Cpath d='M27 3.500L32.500 9 27 14.500 21.500 9z' fill='%23121838'/%3E%3Ccircle cx='27' cy='9' r='1.700' fill='%23fff'/%3E%3Cg fill='%23fff'%3E%3Ccircle cx='18' cy='4.500' r='1'/%3E%3Ccircle cx='18' cy='13.500' r='1'/%3E%3Ccircle cx='0' cy='4.500' r='1'/%3E%3Ccircle cx='0' cy='13.500' r='1'/%3E%3Ccircle cx='36' cy='4.500' r='1'/%3E%3Ccircle cx='36' cy='13.500' r='1'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 36px 18px repeat-x; }
+  .field { width: 100%; border: 1px solid #a9b0ca; border-radius: 4px; padding: .5rem .65rem; background: #fff; }
+  .field:focus { outline: 2px solid var(--color-indigo-600); outline-offset: 0; border-color: var(--color-indigo-600); }
+  input[type="file"]::file-selector-button { margin-inline-end: .6rem; padding: .35rem .7rem; border: 1px solid #a9b0ca; border-radius: 4px; background: #fff; font: inherit; font-weight: 500; cursor: pointer; }
+  .num { font-variant-numeric: tabular-nums; }
+  .doc { font-family: var(--font-doc); line-height: 1.65; max-width: 72ch; }
+  .doc h1 { font-size: 1.45rem; font-weight: 600; margin: 0 0 .75rem; } .doc h2 { font-size: 1.08rem; font-weight: 600; margin: 1.4rem 0 .4rem; }
+  .doc p { margin: .4rem 0; } .doc ul { margin: .3rem 0; padding-inline-start: 1.2rem; list-style: disc; } .doc li { margin: .3rem 0; }
+  .doc:has(table) { max-width: none; } .doc:has(table) > p, .doc:has(table) > ul { max-width: 78ch; }
+  .doc table { width: 100%; border-collapse: collapse; font-family: var(--font-sans); font-size: 14px; line-height: 1.45; }
+  .doc th { text-align: start; font-weight: 600; background: var(--color-indigo-100); } .doc th, .doc td { border: 1px solid var(--color-line); padding: .35rem .55rem; vertical-align: top; min-width: 64px; }
+}
+
+/* Nastaliq needs tall lines, also where a heading asks for tight ones. */
+.lang-ur .leading-snug, .lang-ur .leading-tight { line-height: 2; }
+.lang-ur .font-sans { line-height: 1.5; }
+
+@media print {
+  .no-print, header.on-indigo, nav, aside { display: none !important; }
+  body { font-size: 12pt; }
+}

@@ -1,72 +1,234 @@
-# AzadLedger
-The right we deserve 
-# AzadLedger — Autonomous Agentic Legal Enforcement Engine
+# Azad Ledger Agent
 
-> **HackX 2026 | Initial Product Concept Submission**  
-> An open-source, non-profit multi-agent platform helping human rights NGOs and legal-aid lawyers dismantle intergenerational debt bondage (*peshgi*).
+Helps workers affected by bonded labour in Sindh, Pakistan, to report what happened, and helps the people who support them. A worker speaks or writes in Sindhi, Urdu, Pashto or English. Thirteen agents organise the case. People make every decision.
 
----
+It runs on a normal Windows laptop, with no graphics card and no paid AI service. After setup it needs no internet.
 
-## 1. Initial Product Concept
-**AzadLedger** is an open-source, non-profit **multi-agent legal enforcement platform** designed to accelerate the rescue and rehabilitation of families trapped in intergenerational debt bondage (*peshgi*). Rather than building a passive case-management spreadsheet or training another conventional AI model from scratch, AzadLedger sits behind the scenes at trusted NGO intake desks—converting raw family case notes into verified wage-theft audits, cross-case trafficking patterns, court-ready statutory complaints with automated escalation timers, and post-rescue survival checklists.
+> **Demonstration build.** Every person and case in it is invented, and the dashboards open without a password. Do not enter real workers' details yet. Read [Known limitations](#known-limitations) first.
 
-> **Privacy & Safety Principle:** AzadLedger explicitly does **not** ask trapped families to download an app or carry a tracked smartphone. It strips personal device metadata, separates incident site details (village/*Deh*, landmark, employer name) from the reporter’s phone location, and requires explicit human-lawyer sign-off before any legal notice is dispatched.
+## The parts
 
----
+| Part | Address | For |
+|---|---|---|
+| Worker portal | http://localhost:5173 | Workers. Press **Add a new case**. No account, name or CNIC needed. |
+| NGO dashboard | http://localhost:5173/ops | NGO staff |
+| Legal dashboard | http://localhost:5173/legal | Lawyers and legal coordinators |
+| Admin dashboard | http://localhost:5173/admin | The administrator: lawyers, NGOs, jobs and services, staff, settings |
+| Lawyer application | http://localhost:5173/lawyers | Lawyers who want to help. No account needed to apply |
 
-## 2. Problem Statement
-Across rural Sindh, thousands of families working in brick kilns and agricultural estates remain trapped in generational bonded labour through exploitative advance loans (peshgi). Their debts are often recorded in private, handwritten ledgers, making it difficult to challenge inflated balances, unpaid wages, and illegal deductions.
+**View as**, at the top right of the dashboards, shows the screen as a supervisor, caseworker, investigator, lawyer, coordinator or administrator.
 
-Although bonded labour is illegal in Pakistan, many workers cannot access justice because the process of escaping exploitation is slow, complicated, and difficult to navigate. Four major gaps keep families trapped:
+## What happens when a worker adds a case
 
-Manipulated Debt Records: Workers have little means to verify their actual debt, wages, or deductions against employers' private records.
+One short form on one page. About 15 questions, and fewer for someone in danger. A red star marks the ones that need an answer. The form cannot be sent without them, and a wrong number is pointed out at once. Papers, a CNIC, a real name and an exact date are never needed.
 
-Limited Legal Support: Human rights organisations and lawyers face heavy workloads, while preparing evidence and legal complaints manually is time-consuming.
+| Part of the form | Agent | What it does |
+|---|---|---|
+| Your story | **Intake Agent** | Takes a spoken or written story and turns speech into text. Shows what it understood beside the worker's own words, and fills in the form only with what the worker marks as right. |
+| Your work | **Work History Agent** | Asks for the year. If the worker does not remember it, a few easy questions help to work it out. Shows a timeline. Never makes an exact date from memory. |
+| Papers | **Evidence Agent** | Reads photos of ledgers, receipts and letters, printed or handwritten. Shows each line for the worker to check. Points out missing pages, sums that do not add up, and differences from what was said. |
+| Check and send | **Intake Agent** | Shows a short summary and every answer. Nothing is sent until the worker says yes. |
 
-Lack of Accountability: Complaints can remain unanswered by authorities, with limited visibility into their progress or follow-up.
+## English beside every other language
 
-Relapse After Rescue: Even after being freed, families may lack identity documents, access to essential services, and financial support, leaving them vulnerable to exploitation again.
+Everything written or spoken in Urdu, Sindhi or Pashto has its English under it on the NGO, legal and admin dashboards: the story in the case summary, answers, statements, papers, notes and the legal document. It is made on this computer, marked as a computer translation, and never replaces the original. If a number changed on the way, a warning says so. A person can write a better translation, which then always wins.
 
-The real problem is not the absence of laws—it is the gap between legal protection and actual freedom. Workers need more than rescue; they need a reliable path from reporting exploitation to receiving legal support, government intervention, and long-term rehabilitation.
----
+## From a verified case to a lawyer, and after
 
-## 3. Target Audience
-- **Primary Users (Operators):** Registered grassroots NGOs, human rights paralegals, district bar legal-aid lawyers, and labor union fieldworkers who already receive walk-in, phone, and word-of-mouth referrals.
-- **Secondary Beneficiaries:** Bonded families, women, and children who gain faster legal rescue, mathematically proven wage restitution, and relapse-proof reintegration support.
-- **Downstream Authorities:** District Vigilance Committees (DVCs), First Class Magistrates, Provincial Labour Departments, and High Court human rights cells.
+1. **A person verifies the case.** Five checks must be ticked: the story, the papers, the differences, the consent and the safety of the next steps. Without them the case cannot move.
+2. **The same person chooses the lawyer.** The app lists lawyers by district, experience, language and free places, and says why. Only lawyers whose licence an administrator has checked can be chosen, and only if the worker agreed.
+3. **The lawyer gets the full legal document** as a draft: parties, facts, past record, statement of account, liabilities on both sides, points that differ, grounds, law, evidence with fingerprints, and requests. The lawyer changes it, approves it and downloads it as a Word file. Nothing is filed by the app.
+4. **Follow-ups** start by themselves: check-ins after 3, 14 and 30 days, the lawyer's 7-day target, support tasks and calls to NGOs, all in one list.
+5. **The rehabilitation plan** suggests shelters, jobs, training, money support, papers, health care and schools near the family, with the reason, the phone number and the source.
 
----
+## Lawyers
 
-## 4. Proposed Solution & Agentic AI Architecture
-Unlike conventional AI—which stops at training a static dataset or drawing bounding boxes—AzadLedger uses **zero custom model training**. It orchestrates **four coordinated, tool-using agents** inside a lean open-source pipeline:
+A lawyer applies online with licence, CNIC, contact, practice, education, work experience, referees, papers and two questions about trust. The computer reads the licence photo and shows whether the number and name are on it. That is only a hint. An administrator must tick five checks and write who was asked at the bar council before **Approve** works. The administrator can also ask for more, or say no with a reason.
 
-| Agent Module | How It Uses AI / Logic | Concrete Impact |
-| :--- | :--- | :--- |
-| **1. Intake & Privacy Agent** | Extracts structured facts (family size, child labor flag, site landmark, claimed debt, duration worked) from raw NGO notes or voice transcripts while stripping uploader metadata. | Turns messy field narratives into clean, safe, anonymized case records (e.g., `AZD-884`) in seconds. |
-| **2. Wage-Theft Audit Agent** | Runs deterministic math comparing claimed debt against statutory minimum wages (Sindh unskilled rate: Rs. 43,000/month) to flag illegal interest and unpaid earnings. | Eliminates AI hallucination risks and proves the debt is legally extinguished under Section 6. |
-| **3. Pattern Clustering Agent** | Fuzzy-matches records across the database by employer name, village/*Deh*, and landmark—even with spelling variations. | Upgrades 2+ separate family claims into a single **systemic trafficking pattern** for stronger court leverage. |
-| **4. Escalation & Reintegration Agent** | Drafts statutory DVC complaints, runs a 7-day / 14-day follow-up accountability clock, and generates post-rescue checklists (NADRA CNIC, BISP cash transfer, school enrollment). | Prevents stalled complaints (even if an owner flees, Section 6 frees the family) and breaks the economic relapse cycle. |
+## Real NGOs and services
 
----
+73 entries from 38 organisations and services come with the app: real public contact details, by district, each with the page it was read on (25 December 2026). See [docs/ORGANISATIONS.md](docs/ORGANISATIONS.md). **Nobody has been contacted, and none of them is a partner of this project.** An administrator adds or changes entries, records each call, and prepares a letter to send from their own email. An organisation can be marked "Works with us" only after a contact is recorded. The job openings that come with the app are invented examples and say so.
 
-## 5. Planned Tech Stack & Repository Structure
-```text
-azad-ledger/
-├── backend/
-│   ├── main.py              # FastAPI server + multi-agent orchestration pipeline
-│   └── requirements.txt
-├── legal_rules/
-│   └── sindh_pk.json        # Swappable regional law, wage & DVC routing config
-├── frontend/
-│   └── index.html           # Lightweight NGO intake desk UI (GitHub Pages)
-└── README.md
+## Papers, text and originals
+
+A photo becomes text you can correct by typing or speaking, then send back so that dates and amounts follow the corrected words. The first reading and the original stay. **Original files** lists every file from every case in one place, checks that none has changed, and copies one case's originals as a zip with their fingerprints. Workers can also turn a paper into text without opening a case.
+
+## Install on Windows 11
+
+Follow [docs/WINDOWS_SETUP.md](docs/WINDOWS_SETUP.md), which explains every click. In short:
+
+1. Install **Python 3.12**, **Node.js LTS** and **PostgreSQL 16**.
+2. Double-click **setup_windows.bat**, once. It asks for your PostgreSQL password and creates the database for you.
+3. Double-click **start_windows.bat**, each time you want to use it.
+
+Then try the [15-minute demo tour](docs/DEMO_WALKTHROUGH.md).
+
+## The same steps as commands
+
+Use Command Prompt, starting in the `azad-ledger-agent` folder.
+
+**Install, once**
+
 ```
-- **Backend:** Python (FastAPI) deployed on free-tier hosting (Render/Railway).
-- **Frontend:** Clean single-page HTML/JS dashboard hosted on GitHub Pages.
-- **Configuration:** All regional statutes, minimum wages, and escalation endpoints live in a swappable JSON file (or Python dictionary)—no retraining required.
+cd backend
+py -3.12 -m venv .venv
+.venv\Scripts\activate
+python -m pip install -r requirements.lock.txt
+python -m app.setup_env
+python -m app.create_database
+alembic upgrade head
+python -m app.seed
+python -m app.get_voice_model
+cd ..\frontend
+npm ci
+```
 
----
+**Run the backend** (first window)
 
-## 6. Non-Profit Sustainability & Global Scalability
-- **100% Non-Profit & Open-Source (MIT License):** Zero subscription cost for NGOs, paralegals, or lawyers.
-- **Plug-and-Play Cross-Border Scaling:** Because debt-bondage mechanics are identical across South Asia and Africa, deploying in **Punjab (Pakistan)**, **India (Bihar/UP/Tamil Nadu)**, **Bangladesh**, **Nepal**, or **Africa** requires only swapping one regional rulebook (`legal_rules/<region>.json`).
+```
+cd backend
+.venv\Scripts\activate
+uvicorn app.main:app --port 8000
+```
+
+**Run the website** (second window)
+
+```
+cd frontend
+npm run dev
+```
+
+**Run the tests**
+
+```
+cd backend
+.venv\Scripts\activate
+python -m pytest
+```
+
+**Start the demo again from the beginning.** This erases every case, including your own.
+
+```
+cd backend
+.venv\Scripts\activate
+python -m app.seed --reset --yes
+```
+
+## Bring the sign-in back
+
+Open `backend\.env`, set `OPEN_DASHBOARDS=false` and restart the backend. The sign-in page returns. Run `python -m app.seed` to see the demo accounts and their password.
+
+## What is built
+
+| Requirement | State |
+|---|---|
+| Worker portal: one short form with mandatory answers, four languages, right-to-left, speaking, photos, summary, tracking, rights | Working |
+| Intake Agent: understands reports, follow-ups, missing information, structured case, summary, confirmation | Working |
+| Work History Agent: all the listed questions and sources, live timeline, reviewer notes on the staff side | Working |
+| Evidence Agent: reading, date order, missing pages, comparison, original kept | Working for print. Handwriting is measured in [the results](docs/OCR_EVALUATION.md) and always goes to a person |
+| Voice to text on this computer, which notices the spoken language | Working. Measured with [real Urdu speakers](docs/OCR_EVALUATION.md#voice-to-text). Sindhi and Pashto are not measured |
+| English for every text in Urdu, Sindhi or Pashto, on this computer | Working after one download. A person should check it |
+| NGO, legal and admin dashboards, no sign-in | Working |
+| Lawyer application, licence check by a person, approval, refusal, asking for more | Working |
+| Verified case goes to a chosen, checked lawyer | Working |
+| NGOs, shelters, jobs and services by district, with sources, contact record and letter | Working. The numbers were read on public pages, not tested by phone |
+| Seven sources side by side: worker, employer's records, family, witnesses, earlier interviews, papers, calculated figures | Working |
+| Full legal document and readable complaint summary, on screen and as Word files | Working. Draft for a lawyer |
+| Photo to text (sideways, slanted and bent pages too), correction, sending again; originals in one place with integrity check | Working |
+| Rehabilitation plan with recommendations; follow-ups in one list | Working |
+| Voice on every text, number and date box | Working after one download |
+| 13 agents, orchestrator, saved workflow state, retries, human approval | Working |
+| Claim checking with the five statuses, no score for the worker | Working |
+| 7-day lawyer follow-up, reassignment, second escalation | Working |
+| Legal knowledge base: 47 records from 11 laws and procedures, with sources | Working. Wording needs a lawyer's check |
+| PostgreSQL, 53 tables, migrations, encryption, roles, consent, audit | Working |
+| 280 automated tests on a real PostgreSQL database | Passing |
+| AI language model | Optional and off. Tested only against a simulated service |
+| Docker files for the whole system | Written, not test-run |
+| Windows scripts | Written, not test-run on Windows. The same commands were run on Linux |
+
+## Optional extras
+
+Edit `backend\.env`, then restart the backend.
+
+**Free local AI model for translation (nothing leaves the computer).** Install [Ollama](https://ollama.com), run `ollama pull qwen2.5:7b`, then set:
+
+```
+LLM_PROVIDER=openai_compatible
+LLM_BASE_URL=http://localhost:11434/v1
+LLM_MODEL=qwen2.5:7b
+```
+
+**Claude.** Set `LLM_PROVIDER=anthropic`, `LLM_API_KEY` and `LLM_MODEL`. It is used only for workers who agree, and only after names and numbers are removed.
+
+**Exact wording of the laws.** Run `python -m app.legal.import_official`. See [docs/LEGAL_SOURCES.md](docs/LEGAL_SOURCES.md).
+
+## Share it online with a link
+
+Double-click `share_online_windows.bat`, type Y, and wait for **YOUR LINK**. Anyone can open that link in a browser, also on a phone. The app still runs on your computer. Cloudflare's free link tool carries the visitors to it, and no account is needed.
+
+- The link works only while the window is open and the computer is on and online. Each start gives a new link.
+- Close the normal black windows of the app first.
+- Everyone with the link can open all dashboards without a password. Share invented cases only.
+- This is for demonstrations. Real cases need sign-in, a proper server and a security test first.
+
+## Known limitations
+
+1. **No password on the dashboards.** Anyone using this computer can open every case. This is for showing the project, not for real use.
+2. **Handwriting.** It is often read wrongly, above all in Urdu numerals. The app marks handwritten papers for a person and lets the worker correct or type each line. [Results](docs/OCR_EVALUATION.md).
+3. **Urdu in Nastaliq style.** Numbers are read well. Only about half of the words are exactly right, so compare the text with the photo.
+4. **Voice.** With real speakers from television, interviews and the street, about one Urdu word in four is still wrong. Clear speech close to the microphone does better. The worker always sees the text and can correct it, and the recording is kept.
+5. **Understanding the story** uses rules and word lists, not a language model. It can miss things said in an unusual way. The questions then ask about them.
+6. **English made by computer** can be wrong, above all for Sindhi and Pashto. It is for reading, not for court. Its model may be used only for non-commercial work ([licences](backend/models/NOTICE.md)).
+7. **Words on the screens.** The Sindhi, Pashto and Urdu text was written by AI. Native speakers must check it, above all the safety and consent questions.
+8. **Law.** The legal summaries were written with AI help and no lawyer has reviewed them.
+9. **Priority weights** are for demonstration. Nobody has validated them.
+10. **Notifications** appear only inside the app. There is no SMS, WhatsApp or email.
+11. **NGO details can be old.** Some numbers come from a directory finished in April 2023. They carry a warning. Call before sending a family.
+12. **Licence check.** The app cannot ask a bar council by itself. It relies on the administrator really doing it.
+13. **Security.** There has been no outside security test and there is no two-step sign-in. See [docs/SECURITY.md](docs/SECURITY.md).
+
+## Recommended next steps
+
+1. Call the NGOs on the list, starting with those in your district, and record what they say.
+1. Ask native speakers and a bonded-labour support group to try the worker portal.
+2. Test reading and voice on real, consented and anonymised ledger pages and recordings from Sindh.
+3. Ask a Sindh lawyer to check the 47 legal records and record each check in the app.
+4. Write a safeguarding plan with an NGO: who answers an urgent case at night, and how.
+5. Turn sign-in back on, get a security review, then host it with HTTPS and backups.
+
+## Documents
+
+- [Windows setup](docs/WINDOWS_SETUP.md)
+- [Demo tour](docs/DEMO_WALKTHROUGH.md)
+- [Architecture and the 13 agents](docs/ARCHITECTURE.md)
+- [Database diagram](docs/ER_DIAGRAM.md)
+- [Reading papers and voice: test results](docs/OCR_EVALUATION.md)
+- [Organisations and where their details were read](docs/ORGANISATIONS.md)
+- [Legal sources](docs/LEGAL_SOURCES.md)
+- [Security and privacy](docs/SECURITY.md)
+- [Credits for the reading and speech models](backend/models/NOTICE.md)
+
+```
+azad-ledger-agent
+├── setup_windows.bat      first-time setup
+├── start_windows.bat      start everything
+├── backend
+│   ├── app\agents         the 13 agents and the orchestrator
+│   ├── app\services       questions, story understanding, sentences in four languages
+│   ├── app\ocr            reading papers, voice to text
+│   ├── app\legal          legal records, search, official-text importer
+│   ├── app\routers        the API
+│   ├── models             reading models, and the speech model once downloaded
+│   ├── alembic            database migrations
+│   ├── demo_data          synthetic ledger pages
+│   ├── tools              accuracy tests and number-reader training
+│   └── tests
+├── frontend\src
+│   ├── worker             worker portal
+│   ├── ops                NGO dashboard
+│   ├── legal              legal dashboard
+│   ├── admin              admin dashboard
+│   └── lawyers            application form for lawyers
+└── docs
+```
