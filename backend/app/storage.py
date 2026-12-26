@@ -6,9 +6,11 @@ from pathlib import Path
 
 from fastapi import HTTPException, UploadFile
 from PIL import Image
+from sqlalchemy import text
 
 from .config import get_settings
 from .crypto import decrypt_bytes, encrypt_bytes
+from .db import engine
 
 IMAGE = {"image/jpeg", "image/png", "image/webp"}
 AUDIO = {"audio/webm", "audio/ogg", "audio/wav", "audio/mpeg", "audio/mp4"}
@@ -68,6 +70,10 @@ def _path(key: str) -> Path:
 
 def save(data: bytes) -> tuple[str, str]:
     key = uuid.uuid4().hex
+    if get_settings().files_in_db:
+        with engine.begin() as c:
+            c.execute(text("INSERT INTO file_store (key, content) VALUES (:k, :c)"), {"k": key, "c": encrypt_bytes(data)})
+        return key, hashlib.sha256(data).hexdigest()
     path = _path(key)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(encrypt_bytes(data))
@@ -75,7 +81,14 @@ def save(data: bytes) -> tuple[str, str]:
 
 
 def load(key: str, expected_sha256: str | None = None) -> bytes:
-    data = decrypt_bytes(_path(key).read_bytes())
+    if get_settings().files_in_db:
+        with engine.connect() as c:
+            raw = c.execute(text("SELECT content FROM file_store WHERE key = :k"), {"k": key}).scalar()
+        if raw is None:
+            raise HTTPException(404, "This file was not found.")
+    else:
+        raw = _path(key).read_bytes()
+    data = decrypt_bytes(bytes(raw))
     if expected_sha256 and hashlib.sha256(data).hexdigest() != expected_sha256:
         raise HTTPException(500, "Integrity check failed: the stored file no longer matches its original fingerprint.")
     return data
@@ -83,4 +96,8 @@ def load(key: str, expected_sha256: str | None = None) -> bytes:
 
 def remove(key: str) -> None:
     """Only used when a worker takes back a file before sending the complaint."""
+    if get_settings().files_in_db:
+        with engine.begin() as c:
+            c.execute(text("DELETE FROM file_store WHERE key = :k"), {"k": key})
+        return
     _path(key).unlink(missing_ok=True)

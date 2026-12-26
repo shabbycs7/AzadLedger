@@ -10,15 +10,15 @@ from app.seed import DEMO_PASSWORD
 
 
 def test_every_staff_route_needs_sign_in(client):
-    open_paths = ("/api/auth/login", "/api/intake", "/api/worker", "/api/public", "/api/health", "/api/lawyers/form", "/api/lawyers/applications", "/api/paper-to-text", "/api/text-to-word", "/api/speech", "/api/translate")
+    open_paths = ("/api/auth/login", "/api/safety/alert", "/api/intake", "/api/worker", "/api/public", "/api/health", "/api/lawyers/form", "/api/lawyers/applications", "/api/paper-to-text", "/api/text-to-word", "/api/speech", "/api/translate")
     zero = "00000000-0000-0000-0000-000000000000"
     checked = 0
     for path, methods in client.app.openapi()["paths"].items():
-        if path.startswith(open_paths):
+        if path.startswith(open_paths) and not path.startswith("/api/safety/alerts"):
             continue
         for m in methods:
             url = path
-            for part in ("case_id", "claim_id", "conflict_id", "event_id", "evidence_id", "txn_id", "wage_id", "task_id", "review_id", "ref_id", "draft_id", "doc_id", "esc_id", "fid", "uid", "app_id", "file_id", "user_id", "entry_id", "record_id"):
+            for part in ("alert_id", "case_id", "claim_id", "conflict_id", "event_id", "evidence_id", "txn_id", "wage_id", "task_id", "review_id", "ref_id", "draft_id", "doc_id", "esc_id", "fid", "uid", "app_id", "file_id", "user_id", "entry_id", "record_id"):
                 url = url.replace("{" + part + "}", zero)
             r = client.request(m.upper(), url.replace("{key}", "retention"), json={})
             assert r.status_code == 401, (m, path, r.status_code)
@@ -57,7 +57,7 @@ def test_sensitive_columns_are_unreadable_in_the_database(complain, db):
 
 
 def test_cookie_session_needs_the_custom_header_for_writes(client):
-    r = client.post("/api/auth/login", json={"email": "caseworker@azadledger.example", "password": DEMO_PASSWORD})
+    r = client.post("/api/auth/login", json={"email": "caseworker@azad-ledger.local", "password": DEMO_PASSWORD})
     cookie = r.headers["set-cookie"].lower()
     assert "httponly" in cookie and "samesite=strict" in cookie and r.json()["token"] is None
     assert client.get("/api/auth/me").status_code == 200
@@ -70,7 +70,7 @@ def test_login_is_rate_limited_and_does_not_reveal_accounts(client):
     limiter._hits.clear()
     codes, texts = [], set()
     for _ in range(12):
-        r = client.post("/api/auth/login", json={"email": "nobody@azadledger.example", "password": "x"})
+        r = client.post("/api/auth/login", json={"email": "nobody@azad-ledger.local", "password": "x"})
         codes.append(r.status_code)
         if r.status_code == 401:
             texts.add(r.json()["detail"])
@@ -78,11 +78,11 @@ def test_login_is_rate_limited_and_does_not_reveal_accounts(client):
 
 
 def test_account_locks_after_five_wrong_passwords(client, staff, db):
-    r = client.post("/api/admin/users", json={"email": "lock@azadledger.example", "full_name": "Lock Test", "role": "CASEWORKER", "password": "a-long-password-1"}, headers=staff("admin"))
+    r = client.post("/api/admin/users", json={"email": "lock@azad-ledger.local", "full_name": "Lock Test", "role": "CASEWORKER", "password": "a-long-password-1"}, headers=staff("admin"))
     assert r.status_code == 200
     for _ in range(5):
-        client.post("/api/auth/login", json={"email": "lock@azadledger.example", "password": "wrong"})
-    assert client.post("/api/auth/login", json={"email": "lock@azadledger.example", "password": "a-long-password-1"}).status_code == 401
+        client.post("/api/auth/login", json={"email": "lock@azad-ledger.local", "password": "wrong"})
+    assert client.post("/api/auth/login", json={"email": "lock@azad-ledger.local", "password": "a-long-password-1"}).status_code == 401
 
 
 def test_errors_do_not_echo_submitted_values(client):

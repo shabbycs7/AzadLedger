@@ -157,7 +157,8 @@ def _words() -> tuple[dict[str, int], dict[str, list[str]]]:
 
 
 @lru_cache(20_000)
-def known_word(word: str) -> str:
+def known_word(word: str, careful: bool = False) -> str:
+    """careful: only wrong dots, or one small stroke in a long and common word. For handwriting, where the letters themselves are less certain."""
     m = re.fullmatch(r"([^\w]*)([\u0621-\u06d3]{3,})([^\w]*)", word)
     if not m:
         return word
@@ -172,4 +173,5 @@ def known_word(word: str) -> str:
             for t in {s[:i] + s[i + 1:], *(s[:i] + x + s[i:] for x in "ابحدرسکلموہے"), *(s[:i] + x + s[i + 1:] for x in "ابحدرسکلموہے")}:
                 options += [(1.6 + (0.6 * sum(a != b for a, b in zip(w, o)) if len(o) == len(w) else 0.3) + common[o] / 400, o) for o in shape.get(t, ())]
     best = min(options, default=(9, w))
-    return m[1] + (best[1] if best[0] < (3.6 if len(w) >= 5 else 2.7) else w) + m[3]
+    limit = (2.0 if len(w) >= 4 else 1.5) if careful else 3.6 if len(w) >= 5 else 2.7
+    return m[1] + (best[1] if best[0] < limit else w) + m[3]

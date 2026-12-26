@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { LogOut } from "lucide-react";
+import { LockKeyhole, LogOut } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMe } from "../Staff";
 import Bell from "./Bell";
@@ -35,6 +35,7 @@ export default function TopBar({ here }: { here: "ops" | "legal" | "admin" }) {
           {open ? (
             <label className="flex items-center gap-2 text-[14px] text-indigo-100"><span className="hidden sm:inline">View as</span>
               <select value={me.id} aria-label="View as" onChange={(e) => void pick(e.target.value)} className="max-w-[190px] rounded border border-white/40 bg-indigo-900 px-2 py-1.5 text-[15px] font-medium text-white">{me.people.map((p) => <option key={p.id} value={p.id}>{p.role_name}{me.people.filter((x) => x.role === p.role).length > 1 ? ` (${p.name.replace("Adv. ", "").split(" ")[0]})` : ""}</option>)}</select>
+              {me.owner ? <button type="button" onClick={signOut} className="flex items-center gap-1.5 whitespace-nowrap rounded px-2 py-1.5 text-[15px] hover:bg-indigo-700"><LogOut size={17} aria-hidden />Owner: sign out</button> : me.private_view && <Link to="/staff/owner" title="Owner sign-in" aria-label="Owner sign-in" className="rounded p-1.5 text-white hover:bg-indigo-700"><LockKeyhole size={18} aria-hidden /></Link>}
             </label>
           ) : (
             <><div className="hidden text-end leading-tight md:block"><div className="font-medium">{me.name}</div><div className="text-[13px] text-indigo-200">{me.role_name}</div></div><button type="button" onClick={signOut} className="flex items-center gap-1.5 rounded px-2 py-1.5 hover:bg-indigo-700"><LogOut size={17} aria-hidden />Sign out</button></>
@@ -42,7 +43,7 @@ export default function TopBar({ here }: { here: "ops" | "legal" | "admin" }) {
         </div>
       </div>
       <div className="ajrak" aria-hidden />
-      {me.demo_mode && <p className="bg-haldi-100 px-4 py-1 text-[14px] text-haldi-800 lg:px-6">Demonstration. All people and cases that came with the app are invented.{open && " No password is needed, so do not enter real workers' details yet."}</p>}
+      {me.locked ? <p role="status" className="bg-madder-700 px-4 py-1 text-[14px] lg:px-6">Emergency lock is on. Real cases are closed for everybody.</p> : me.private_view && <p className="bg-indigo-50 px-4 py-1 text-[14px] text-indigo-900 lg:px-6"><LockKeyhole size={14} aria-hidden className="me-1 inline" />Private: what you enter is shown only to you and the signed-in team, never to other visitors.</p>}
     </header>
   );
 }

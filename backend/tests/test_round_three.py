@@ -17,8 +17,8 @@ from app.services import directory as dirs
 from app.services.lawyers import CHECKS
 
 LEDGER = (BACKEND_DIR / "demo_data" / "kiln_ledger_en.png").read_bytes()
-LICENCE = (BACKEND_DIR / "demo_data" / "licence_example.png").read_bytes()
-FORM = dict(full_name="Test Lawyer", father_name="Father Test", cnic="41303-1234567-1", email="test.lawyer@example.org", mobile="0300 1112223", office_address="Office 1, Hyderabad", district="Hyderabad", bar_council="Sindh Bar Council", licence_no="EXAMPLE-3303", enrolled_on="2016-04-01",
+LICENCE = (BACKEND_DIR / "demo_data" / "licence.png").read_bytes()
+FORM = dict(full_name="Test Lawyer", father_name="Father Test", cnic="41303-1234567-1", email="test.lawyer@example.org", mobile="0300 1112223", office_address="Office 1, Hyderabad", district="Hyderabad", bar_council="Sindh Bar Council", licence_no="L-3303", enrolled_on="2016-04-01",
             courts=["LOWER"], years_in_practice=9, practice_areas=["BONDED_LABOUR"], languages=["sd", "ur"], districts_served=["Hyderabad"], capacity=2, experience=[{"role": "Advocate", "place": "Legal aid office", "start": "2016", "end": "now", "what": "Wage claims"}],
             referees=[{"name": "Senior", "role": "Advocate", "phone": "0300 0000001"}], complaint_before="NO", works_for_owners="NO")
 
@@ -111,7 +111,7 @@ def review_of(client, staff, case_id):
 def test_case_goes_to_the_chosen_lawyer_only_after_every_check(client, complain, staff, db):
     c = complain()
     rv = review_of(client, staff, c["id"])
-    best = [m for m in client.get(f"/api/cases/{c['id']}/lawyer-matches", headers=staff("supervisor")).json() if m["name"] == "Adv. Nadia Demo"]
+    best = [m for m in client.get(f"/api/cases/{c['id']}/lawyer-matches", headers=staff("supervisor")).json() if m["name"] == "Adv. Nadia Mirbahar"]
     assert "Office in Hyderabad" in best[0]["why"] and "Knows bonded labour cases" in best[0]["why"] and best[0]["can_choose"]
     url = f"/api/reviews/{rv['id']}/decide"
     base = {"decision": "APPROVED", "comment": "Read and checked", "lawyer_id": best[0]["id"]}
@@ -120,7 +120,7 @@ def test_case_goes_to_the_chosen_lawyer_only_after_every_check(client, complain,
     assert client.post(f"/api/cases/{c['id']}/refer", json={"lawyer_id": best[0]["id"], "note": "Trying to skip the check"}, headers=staff("supervisor")).status_code == 409
     assert client.post(url, json={**base, "checked": list(CASE_CHECKS)}, headers=staff("supervisor")).status_code == 200
     d = client.get(f"/api/cases/{c['id']}", headers=staff("supervisor")).json()
-    assert d["status"] == "REFERRED_TO_LEGAL" and d["referral"]["lawyer"]["name"] == "Adv. Nadia Demo"
+    assert d["status"] == "REFERRED_TO_LEGAL" and d["referral"]["lawyer"]["name"] == "Adv. Nadia Mirbahar"
     assert len(next(x for x in d["reviews"] if x["type"] == "CASE_APPROVAL")["context"]["checked"]) == 5
     plans = {f.auto_key for f in db.scalars(select(CaseFollowUp).where(CaseFollowUp.case_id == c["id"]))}
     assert plans == {"checkin-1", "checkin-2", "checkin-3", "lawyer-1"}
@@ -138,7 +138,7 @@ def test_without_the_workers_consent_the_case_stays_and_people_are_told(client, 
 def test_a_lawyer_with_an_ended_licence_cannot_be_chosen(client, complain, approve, staff, db):
     c = complain()
     approve(c["id"])
-    u = db.scalar(select(User).where(User.email == "lawyer2@azadledger.example"))
+    u = db.scalar(select(User).where(User.email == "lawyer2@azad-ledger.local"))
     a = db.scalar(select(LawyerApplication).where(LawyerApplication.user_id == u.id))
     keep, a.licence_valid_until = a.licence_valid_until, date.today() - timedelta(days=1)
     db.commit()
@@ -211,7 +211,7 @@ def test_full_legal_document(client, referred, staff):
     body = r.json()["draft"]["body"]
     for part in ("The parties", "Facts, and how far", "Work history", "Past record of this matter", "Statement of account", "Liabilities", "Where the sources agree and differ", "Grounds (draft)", "List of evidence", "What is asked for", "Statement of truth"):
         assert part in body
-    assert "First approach the district office." in body and "EXAMPLE-1101" in body  # the lawyer's own past work and licence
+    assert "First approach the district office." in body and "L-1101" in body  # the lawyer's own past work and licence
     assert "Rs. 200,000" in body and "Claimed debt less calculated balance" in body and "section 6" in body
     assert "name withheld" in body and "[name and address of the employer" in body
     assert not [f for f in r.json()["draft"]["findings"] if f["level"] == "BLOCK"], r.json()["draft"]["findings"]
@@ -359,7 +359,7 @@ def test_recommendations_fit_the_family_and_say_why(client, complain, approve, s
     jobs = groups["EMPLOYMENT"]["items"]
     course = next(x for x in jobs if "BBSHRRDB" in x["name"])
     assert any("CNIC" in w for w in course["take_care"]) and course["source_url"]
-    assert any(x["kind"] == "JOB" and any("Invented example" in w for w in x["take_care"]) for x in jobs)
+    assert any(x["kind"] == "JOB" and any("ot confirmed yet" in w for w in x["take_care"]) for x in jobs)
     assert all(x["why"] for g in r["groups"] for x in g["items"]) and "Nobody has been contacted" in r["note"]
     assert "advance" in r["work_rule"]
     s = groups["SHELTER"]["items"][0]

@@ -2,11 +2,12 @@ import clsx from "clsx";
 import { Mic as MicIcon, Square } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../lib/api";
+import { byBrowser, cannot, hear, type Hearing } from "../lib/hear";
 import type { Lang } from "../lib/types";
 
 /** Which language people speak into the boxes, and (for people without a staff session) the token of the form they have open. */
-interface Setup { lang: Lang; setLang: (l: Lang) => void; token?: string | null | (() => string | null); text: { speak: string; stop: string; wait: string; off: string; noMic: string } }
-const EN = { speak: "Speak", stop: "Stop", wait: "Writing…", off: "Voice to text is not switched on yet. The administrator can turn it on in Settings.", noMic: "The microphone does not work here. Please type." };
+interface Setup { silent?: boolean; lang: Lang; setLang: (l: Lang) => void; token?: string | null | (() => string | null); text: { speak: string; stop: string; wait: string; off: string; noMic: string; onlyTwo: string; chrome: string; again: string } }
+const EN = { speak: "Speak", stop: "Stop", wait: "Writing…", off: "Voice to text is not switched on yet. The administrator can turn it on in Settings.", noMic: "The microphone does not work here. Please type.", onlyTwo: "On this website only Urdu and English can be turned into text.", chrome: "Voice to text needs Google Chrome here. Please open this page in Chrome.", again: "No words were heard. Please speak again, closer to the microphone, or type." };
 export const VoiceCtx = createContext<Setup>({ lang: "en", setLang: () => {}, text: EN });
 export const VOICE_LANGS: [Lang, string][] = [["en", "English"], ["ur", "اردو"], ["sd", "سنڌي"], ["ps", "پښتو"]];
 
@@ -44,19 +45,46 @@ function write(el: HTMLInputElement | HTMLTextAreaElement, value: string) {
   el.focus();
 }
 
-/** A microphone for any box. The recording is turned into text on this computer and is not kept. */
+/** A microphone for any box. Nothing is recorded for later: the words go straight into the box. */
 export function Mic({ id, big, label }: { id: string; big?: boolean; label?: string }) {
-  const { lang, token, text } = useContext(VoiceCtx);
+  const { lang, token, text, silent } = useContext(VoiceCtx);
   const rec = useRef<MediaRecorder | null>(null);
   const [show, setShow] = useState(false);
   const [mode, setMode] = useState<"idle" | "rec" | "send">("idle");
   const [note, setNote] = useState("");
+  const ear = useRef<Hearing | null>(null);
   useEffect(() => { setShow(canSpeak(boxOf(id))); }, [id]);
-  useEffect(() => () => { rec.current?.stream.getTracks().forEach((x) => x.stop()); }, []);
-  if (!show) return null;
+  useEffect(() => () => { rec.current?.stream.getTracks().forEach((x) => x.stop()); void ear.current?.stop(); }, []);
+  if (!show || silent) return null; // the lawyers' form is filled by typing only
+  /** On the public link the browser listens. A number box still gets its number from the same rules as everywhere else. */
+  const written = async () => {
+    const e = ear.current;
+    if (!e) return;
+    ear.current = null;
+    setMode("send");
+    const { text: words, trouble } = await e.stop();
+    const el = boxOf(id);
+    setNote(words ? "" : trouble === "language" ? text.onlyTwo : trouble === "browser" ? text.chrome : trouble === "microphone" ? text.noMic : text.again);
+    if (el && words) {
+      try {
+        const res = wants(el) === "text" ? { value: words, note: null } : await api.post<{ value: string | null; note: string | null }>("/speech/field", { text: words, want: wants(el) }, typeof token === "function" ? token() : token);
+        if (res.value) write(el, res.value);
+        setNote(res.note ?? "");
+      } catch (x) {
+        setNote(x instanceof ApiError ? x.message : text.again);
+      }
+    }
+    setMode("idle");
+  };
   const toggle = async () => {
-    if (mode === "rec") return rec.current?.stop();
+    if (mode === "rec") return ear.current ? void written() : rec.current?.stop();
     setNote("");
+    if (await byBrowser()) {
+      const no = cannot(lang);
+      if (no) return setNote(no === "language" ? text.onlyTwo : text.chrome);
+      ear.current = hear(lang, setNote, () => void written());
+      return setMode("rec");
+    }
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });

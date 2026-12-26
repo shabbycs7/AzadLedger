@@ -12,6 +12,7 @@ import { English, foreign, langOf, Words } from "../ui/English";
 import { Badge, Button, Empty, Field, FormDialog, Loading, Notice, Original, problem, Problem, Section, Tabs } from "../ui/kit";
 import { DebtReport, ProvisionList } from "../ui/reports";
 import { Mic } from "../ui/Voice";
+import { type Contact, MapLink } from "./Safety";
 import { CaseFollowUps, LegalDocument, PaperText, ReadableSummary, Recommendations, SevenSources } from "./CaseExtras";
 import { LawyerChoice } from "./LawyerChoice";
 import { DecideButtons } from "./Reviews";
@@ -97,6 +98,18 @@ function NextStep({ c, pending, reload, go }: { c: CaseDetail; pending: CaseDeta
   );
 }
 
+/** Where the threatened family is now. Only for the person who accepted the alert. */
+function SafetyPlace({ a }: { a: NonNullable<CaseDetail["safety"]> }) {
+  const [at, setAt] = useState<Contact["location"]>(null);
+  return (
+    <Notice>
+      <strong>The family shared its current location.</strong>{" "}
+      {a.accepted_by_me ? (at ? <span className="mt-2 flex flex-wrap items-center gap-3"><MapLink at={at} /><span className="text-soft">Sent {moment(at.at)}</span></span> : <Button small onClick={() => void api.post<Contact>(`/safety/alerts/${a.id}/contact`).then((x) => setAt(x.location)).catch(problem)}>Show the location</Button>)
+        : <>{a.accepted_by ? `${a.accepted_by} accepted this alert, so only ${a.accepted_by} can open it.` : "It opens for the person who takes responsibility."} <Link to="/ops/safety" className="font-semibold text-indigo-700 underline">Open Family safety</Link></>}
+    </Notice>
+  );
+}
+
 interface P { c: CaseDetail; base: string; save: (w: Promise<unknown>, said: string) => Promise<void>; reload: () => Promise<void> }
 
 function Head({ c, base, save, reload }: P) {
@@ -108,7 +121,7 @@ function Head({ c, base, save, reload }: P) {
     <div className="mb-4">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <div className="flex flex-wrap items-center gap-2"><h1 className="num text-[28px] font-semibold leading-tight">{c.reference}</h1><Badge code={c.priority} /><Badge code={c.status} />{c.is_synthetic && <Badge>Synthetic</Badge>}</div>
+          <div className="flex flex-wrap items-center gap-2"><h1 className="num text-[28px] font-semibold leading-tight">{c.reference}</h1><Badge code={c.priority} /><Badge code={c.status} />{c.protected && <Badge tone="bad">Protected family</Badge>}</div>
           <p className="text-soft">{c.worker.display_name}, {words(c.work_type).toLowerCase()} in {c.district ?? "district not given"}. Reported {day(c.submitted_at)} in {LANG_NAME[c.complaint.language]}.</p>
           <p className="num text-soft">{c.worker.ledger_id}. {c.worker.identity_label}. <strong className={clsx(c.worker.safe_contact === "DO_NOT_CONTACT" && "text-madder-700")}>{words(c.worker.safe_contact)}.</strong></p>
         </div>
@@ -132,6 +145,8 @@ function Head({ c, base, save, reload }: P) {
           )}
         </div>
       </div>
+      {c.protected && <Notice tone="bad"><strong>This family is or was threatened.</strong> The name and the place open only for the person assigned to the case and for supervisors, and every opening is recorded. <Link to="/ops/safety" className="font-semibold text-indigo-700 underline">Family safety</Link></Notice>}
+      {c.safety?.has_location && can("case.write") && <SafetyPlace a={c.safety} />}
       {who && <Notice tone="warn"><strong>Identity shown for one minute.</strong> Name: {who.full_name ?? who.alias ?? "not given"}. Phone: <span className="num">{who.phone ?? "not given"}</span>. CNIC: <span className="num">{who.cnic ?? "not recorded"}</span>. Exact place: {who.exact_location ?? "not recorded"}. <Button small look="quiet" onClick={() => setWho(null)}>Hide now</Button></Notice>}
     </div>
   );
@@ -172,7 +187,6 @@ function Summary({ c, base, save }: P) {
               {c.assessment.factors.map((x) => <tr key={x.key} className="border-t border-line align-top"><td className="py-1.5 pe-3"><div className="font-medium">{x.name}</div><div className="text-[14px] text-soft">{x.reasons.join(" ")}</div></td><td className="num whitespace-nowrap py-1.5 text-end"><strong>{x.points}</strong> <span className="text-soft">of {x.weight}</span><div className="mt-1 h-1.5 w-20 bg-line" aria-hidden><div className="h-full bg-indigo-600" style={{ width: `${x.value * 100}%` }} /></div></td></tr>)}
               <tr className="border-t-4 border-double border-indigo-900 font-semibold"><td className="py-1.5">Total</td><td className="num py-1.5 text-end">{c.assessment.score} of 100</td></tr>
             </tbody></table>
-            <p className="mt-1 text-[14px] text-soft">Demonstration weights, not a validated measure.</p>
           </Section>
         )}
         <Section title="Consent" action={can("case.write") && <FormDialog trigger={<Button small>Record consent</Button>} title="Record the worker's decision" note="Only record what the worker told you, after explaining it in their language." submit="Save" onSubmit={async (f) => { await save(api.post(`${base}/consents`, { scope: f.get("scope"), granted: f.get("granted") === "yes", method: f.get("method"), purpose: f.get("purpose") }), "Consent recorded."); }}>

@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from .. import directory_data as data
 from ..enums import DirectoryKind, DirectoryStatus
 from ..models import DirectoryEntry
+from ..privacy import without_originals
 
 K, ST = DirectoryKind, DirectoryStatus
 KIND_NAME = {"NGO": "NGO", "LEGAL_AID": "Free legal aid", "SHELTER": "Shelter", "HUMAN_RIGHTS": "Human rights body", "HELPLINE": "Helpline", "GOVERNMENT_OFFICE": "Government office", "TRAINING": "Skills training", "JOB": "Job", "MONEY_SUPPORT": "Money support",
@@ -51,7 +52,7 @@ def view(e: DirectoryEntry, district: str | None = None, *, staff: bool = False)
 
 
 def find(db: Session, *, district: str | None = None, kinds: set[str] | None = None, need: str | None = None, q: str | None = None, public: bool = False) -> list[DirectoryEntry]:
-    rows = [e for e in db.scalars(select(DirectoryEntry).where(DirectoryEntry.deleted_at.is_(None))) if serves(e, district)]
+    rows = [e for e in without_originals(db, list(db.scalars(select(DirectoryEntry).where(DirectoryEntry.deleted_at.is_(None))))) if serves(e, district)]
     if public:
         rows = [e for e in rows if e.is_public and not e.is_synthetic and e.status != ST.DO_NOT_USE]
     if kinds:
@@ -152,12 +153,12 @@ def score(e: DirectoryEntry, need: str, a: dict[str, Any], district: str | None,
     if e.who_for:
         warn.append(f"For: {e.who_for}.")
     if e.is_synthetic:
-        warn.append("Invented example. Not a real offer.")
+        warn.append("Not confirmed yet. A person must check it first.")
     return pts, why, warn
 
 
 def recommend(db: Session, a: dict[str, Any], district: str | None, *, danger: bool, today: date, per_need: int = 4) -> dict:
-    rows = list(db.scalars(select(DirectoryEntry).where(DirectoryEntry.deleted_at.is_(None))))
+    rows = without_originals(db, list(db.scalars(select(DirectoryEntry).where(DirectoryEntry.deleted_at.is_(None)))))
     groups = []
     for need, reason in needs_of(a, danger=danger).items():
         got = [(s, e) for e in rows if (s := score(e, need, a, district, today))]

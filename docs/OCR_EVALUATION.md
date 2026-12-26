@@ -41,8 +41,8 @@ Many ledgers in Sindh use these. No ready-made engine reads them well, so a smal
 | Test | PaddleOCR | Tesseract | EasyOCR | The app now |
 |---|---|---|---|---|
 | Printed, 384 dates and amounts in two fonts kept out of training | 120 | 13 | 41 | **326** |
-| Demo ledger in Urdu numerals | 0 of 15 | | | **15 of 15** |
-| Demo ledger in Sindhi numerals | 0 of 12 | | | **11 of 12** |
+| Sample ledger in Urdu numerals | 0 of 15 | | | **15 of 15** |
+| Sample ledger in Sindhi numerals | 0 of 12 | | | **11 of 12** |
 
 ## Real handwriting
 
@@ -53,7 +53,25 @@ Each test is 200 amounts, built from single digits by different writers. None of
 | Urdu numerals | 5 of 200 | 0 of 200 | 1 of 200 | **170 of 200** |
 | Western numerals | 148 of 200 | 22 of 200 | 63 of 200 | **173 of 200** |
 
-About one handwritten amount in seven is still wrong, and a few of those look certain: 7 of the 143 Urdu amounts that were not marked as unclear were wrong. **Handwritten words were not tested**, and no accuracy is claimed for them.
+About one handwritten amount in seven is still wrong, and a few of those look certain: 7 of the 143 Urdu amounts that were not marked as unclear were wrong. Handwritten words are in the next part.
+
+## Handwritten Urdu words
+
+Until 25 December handwritten words went to the reader of print, which cannot read them. Now a model made for handwritten Urdu reads them (CALText, University of the Punjab, trained on the writing of 100 people). Shadow and the ruled lines of the notebook are removed first, joined and split words are repaired with a list of 22,000 Urdu words, and handwriting is noticed even if nobody ticks "handwritten".
+
+Test: seven real handwritten lines, typed by hand for comparison, on one page. **Seven lines are very few, and they are sample lines published with the model, so other handwriting can be read worse.**
+
+| Page | Letters wrong | Words wrong |
+|---|---|---|
+| The reader used before | 72% | 93% |
+| Plain paper | 9 to 11% | 24 to 28% |
+| Ruled notebook paper | 13% | 29% |
+| Slanted photo from a phone | 13% | 31 to 32% |
+
+* About **one word in four to one in three is still wrong**. The text must be compared with the photo and corrected before it is used; the app says so and nothing read from a photo counts as a checked fact.
+* A figure inside a line of handwriting is always marked "please look at this". If its value is not certain, the app writes "؟" and does not guess. Figures that stand alone, as in a ledger, are read by the number reader above.
+* Only Urdu. Handwritten Sindhi and Pashto words are still read badly.
+* About 10 seconds for a page.
 
 ## Phone-like photos
 

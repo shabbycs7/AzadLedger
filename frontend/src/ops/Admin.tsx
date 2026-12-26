@@ -70,7 +70,7 @@ export function SystemPage() {
   return (
     <>
       <Title>Settings</Title>
-      <Section title="Services in use" note="Changed in the file backend/.env, then restart the backend."><dl className="grid max-w-xl grid-cols-[180px_1fr] border-y border-line py-2">{([["Language model", s.language_model], ["Reading papers", s.reading_papers], ["Voice to text", s.voice_to_text], ["Dashboards", s.dashboards], ["Demo mode", s.demo_mode ? "On" : "Off"]] as const).map(([k, v]) => <div key={k} className="contents"><dt className="text-soft">{k}</dt><dd>{String(v)}</dd></div>)}</dl></Section>
+      <Section title="Services in use" note="Changed in the file backend/.env, then restart the backend."><dl className="grid max-w-xl grid-cols-[180px_1fr] border-y border-line py-2">{([["Language model", s.language_model], ["Reading papers", s.reading_papers], ["Voice to text", s.voice_to_text], ["Dashboards", s.dashboards]] as const).map(([k, v]) => <div key={k} className="contents"><dt className="text-soft">{k}</dt><dd>{String(v)}</dd></div>)}</dl></Section>
       <div className="grid gap-8 md:grid-cols-2">
         {q.data.settings.map((x) => (
           <Section key={x.key} title={LABEL[x.key]} note={x.description}>

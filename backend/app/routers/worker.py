@@ -5,12 +5,12 @@ import uuid
 from datetime import date
 from typing import Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Header, HTTPException, Response, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Header, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import audit, serialize, storage
+from .. import audit, guard, privacy, serialize, storage
 from ..agents import evidence, intake, orchestrator
 from ..agents.priority import raise_urgent_review
 from ..agents.rehab import TEMPLATES, RehabAgent
@@ -23,11 +23,13 @@ from ..enums import ActorKind, CaseStatus, ConsentScope, EvidenceKind, EvidenceS
 from ..models import Case, CaseFollowUp, CaseStatusHistory, ConsentRecord, CourtFilingRecord, EvidenceDocument, IntakeSession, LegalReferral, OcrExtraction, RehabilitationPlan
 from ..ocr import engine, speech
 from ..ocr.speech import transcribe
-from ..security import _bearer, current_worker_case, limiter, make_token, rate_limit, sha256, verify_password
-from ..services import english, facts, form, textnorm
+from ..security import _bearer, current_worker_case, limiter, make_token, public_link, rate_limit, sha256, verify_password
+from ..services import english, facts, form, safety, textnorm
 from ..services.core import consent, notify, users_with
 from ..services.phrases import say, when
 from ..services.questions import BY_KEY, STEP_OF
+
+from . import safety as safety_desk  # noqa: E402
 
 log = logging.getLogger("azad_ledger.worker")
 router = APIRouter(prefix="/api", tags=["Worker portal"])
@@ -74,9 +76,11 @@ def state(s: IntakeSession, focus: str | None = None, from_step: int = 1) -> dic
 
 
 @router.post("/intake/sessions", dependencies=[Depends(rate_limit("intake", 30, 3600))])
-def start(body: Start, db: Session = Depends(get_db)) -> dict:
+def start(body: Start, request: Request, response: Response, db: Session = Depends(get_db)) -> dict:
     token = secrets.token_urlsafe(32)
     s = intake.new_session(db, body.language, sha256(token), "STAFF_ASSISTED" if body.assisted else "WEB")
+    if public_link(request):
+        s.visitor_key = privacy.remember(request, response)
     db.commit()
     return {"token": token, **state(s)}
 
@@ -293,10 +297,13 @@ def timeline(s: IntakeSession = Depends(intake_session), db: Session = Depends(g
 
 
 @router.post("/intake/voice", dependencies=[Depends(rate_limit("voice", 60, 3600))])
-def voice(file: UploadFile = File(), s: IntakeSession = Depends(intake_session), db: Session = Depends(get_db)) -> dict:
+def voice(file: UploadFile = File(), heard: str | None = Form(None, max_length=8000), s: IntakeSession = Depends(intake_session), db: Session = Depends(get_db)) -> dict:
     """The recording is kept. The text is a draft the worker checks before it is used."""
     ev = store_upload(db, file, storage.AUDIO, kind=EvidenceKind.VOICE, language=s.language.value, by=ActorKind.WORKER, session_id=s.id)
-    text, method = transcribe(storage.load(ev.storage_key), s.language.value)
+    if get_settings().voice_in_browser:
+        text, method = (heard.strip(), "Browser speech to text, draft") if heard and heard.strip() else (None, None)
+    else:
+        text, method = transcribe(storage.load(ev.storage_key), s.language.value)
     ev.transcript, ev.transcript_method = text, method
     db.commit()
     return {"id": str(ev.id), "transcript": text, "method": method}
@@ -335,11 +342,12 @@ class Track(BaseModel):
 
 
 @router.post("/worker/login", dependencies=[Depends(rate_limit("worker-login", 15, 900))])
-def worker_login(body: Track, db: Session = Depends(get_db)) -> dict:
+def worker_login(body: Track, request: Request, db: Session = Depends(get_db)) -> dict:
     ref = body.reference.strip().upper()
     limiter.check(f"worker-ref:{ref}", 8, 900)
     case = db.scalar(select(Case).where(Case.reference == ref, Case.deleted_at.is_(None)))
     if not verify_password(body.code.strip().upper().replace(" ", ""), case.access_code_hash if case else None):
+        guard.note(request, "BAD_CODE")
         raise HTTPException(401, "The case number or secret code is not correct.")
     audit.record(db, "worker.viewed_case", kind=ActorKind.WORKER, label="Worker", entity=case, case_id=case.id)
     db.commit()
@@ -366,12 +374,14 @@ def my_case(case: Case = Depends(current_worker_case), db: Session = Depends(get
             "asked_for_lawyer": case.wants_legal_help, "consent_requests": asks, "language": case.worker.preferred_language.value,
             "consents": {s.value: bool(consent(db, case.id, s)) for s in (ConsentScope.SHARE_WITH_LEGAL_TEAM, ConsentScope.SHARE_IDENTITY_WITH_LAWYER)},
             "next_check_in": serialize.iso(db.scalar(select(CaseFollowUp.due_on).where(CaseFollowUp.case_id == case.id, CaseFollowUp.kind == FollowUpKind.WORKER_CHECK_IN, CaseFollowUp.status == FollowUpStatus.OPEN).order_by(CaseFollowUp.due_on).limit(1))),
-            "support": [{"category": t.category.value, "status": t.status.value} for t in plan.tasks] if plan else [], "requested": case.complaint.structured.get("needs") or []}
+            "support": [{"category": t.category.value, "status": t.status.value} for t in plan.tasks] if plan else [], "requested": case.complaint.structured.get("needs") or [],
+            "check_in": safety_desk.check_in_view(safety_desk.check_in_of(db, case)), "protected": bool(case.protected_at)}
 
 
 @router.get("/worker/summary")
 def my_summary(case: Case = Depends(current_worker_case)) -> dict:
     """The complaint in the worker's own language. Kept apart from the tracking screen, so it appears only when the worker asks to see it."""
+    guard.closed_while_locked()
     c = case.complaint
     return {"reference": case.reference, "language": c.language.value, "lines": [x for x in (c.ai_summary or "").splitlines() if x], "said": c.original_statement, "added": c.worker_correction_note, "district": case.district}
 
@@ -445,5 +455,6 @@ def change_consent(body: ConsentChange, case: Case = Depends(current_worker_case
 
 
 @router.get("/public/info")
-def public_info() -> dict:
-    return {"languages": [x.value for x in Language], "year": date.today().year, "voice_transcription": speech.available(), "reads_papers": engine.available()}
+def public_info(bg: BackgroundTasks) -> dict:
+    bg.add_task(safety.sweep)  # on Vercel nothing runs between visits, so every visit looks for families who did not check in
+    return {"languages": [x.value for x in Language], "year": date.today().year, "voice_transcription": speech.available(), "voice_in_browser": get_settings().voice_in_browser, "reads_papers": engine.available()}

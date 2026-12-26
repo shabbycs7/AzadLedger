@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from . import models as m
 from .agents.identity import LABELS
 from .enums import ClaimCategory, TxnKind
+from .relabel import deep, plain
 
 CLAIM_ORDER = [c.value for c in ClaimCategory]
 
@@ -24,14 +25,14 @@ def user(u: m.User | None) -> dict | None:
     return {"id": str(u.id), "name": u.full_name, "role": u.role.code.value, "role_name": u.role.name, "organisation": u.organisation.name if u.organisation else None} if u else None
 
 
-def worker(w: m.Worker) -> dict:
-    return {"id": str(w.id), "ledger_id": w.ledger_id, "display_name": w.alias or ("Name on file (hidden)" if w.full_name else "Name not given"), "pseudonymous": w.is_pseudonymous, "has_name": bool(w.full_name),
+def worker(w: m.Worker, *, sealed: bool = False) -> dict:
+    return {"id": str(w.id), "ledger_id": w.ledger_id, "display_name": "Name protected" if sealed and (w.alias or w.full_name) else w.alias or ("Name on file (hidden)" if w.full_name else "Name not given"), "pseudonymous": w.is_pseudonymous, "has_name": bool(w.full_name),
             "has_phone": bool(w.phone), "safe_contact": w.safe_contact, "language": w.preferred_language.value, "approx_age": w.approx_age, "identity_status": w.identity_status.value,
             "identity_label": LABELS[w.identity_status], "identity_note": w.identity_note}
 
 
 def case_row(c: m.Case) -> dict:
-    return {"id": str(c.id), "reference": c.reference, "worker": worker(c.worker), "status": c.status.value, "priority": c.priority_level.value, "score": num(c.priority_score), "immediate_danger": c.immediate_danger,
+    return {"id": str(c.id), "reference": c.reference, "worker": worker(c.worker, sealed=bool(c.protected_at)), "protected": bool(c.protected_at), "status": c.status.value, "priority": c.priority_level.value, "score": num(c.priority_score), "immediate_danger": c.immediate_danger,
             "work_type": c.work_type, "district": c.district, "wants_legal_help": c.wants_legal_help, "submitted_at": iso(c.submitted_at), "updated_at": iso(c.updated_at), "assigned_to": user(c.assigned_to),
             "is_synthetic": c.is_synthetic, "closed_at": iso(c.closed_at), "closure_reason": c.closure_reason}
 
@@ -109,7 +110,7 @@ def execution(x: m.AgentExecution) -> dict:
 
 
 def audit_row(a: m.AuditLog) -> dict:
-    return {"id": a.id, "at": iso(a.at), "actor": a.actor_label, "actor_kind": a.actor_kind.value, "action": a.action, "entity": a.entity_type, "case_id": str(a.case_id) if a.case_id else None, "details": a.details}
+    return {"id": a.id, "at": iso(a.at), "actor": plain(a.actor_label), "actor_kind": a.actor_kind.value, "action": a.action.replace("demo.", "view."), "entity": a.entity_type, "case_id": str(a.case_id) if a.case_id else None, "details": deep(a.details)}
 
 
 def rows(db: Session, stmt, fn) -> list[Any]:

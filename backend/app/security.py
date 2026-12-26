@@ -6,19 +6,21 @@ import threading
 import time
 import uuid
 from collections import defaultdict, deque
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
-from fastapi import Cookie, Depends, Header, HTTPException, Request
+from fastapi import Cookie, Depends, Header, HTTPException, Request, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from . import guard
 from .clock import now
 from .config import get_settings
 from .db import get_db
 from .models import Case, Role, User
+from .privacy import ALL, NOBODY, remember, visitor_of
 
 _ph = PasswordHasher()
 _DUMMY_HASH = _ph.hash("not-a-real-password")
@@ -51,7 +53,7 @@ def sha256(value: str) -> str:
 def make_token(kind: str, subject: str, minutes: int, **claims) -> str:
     issued = now()
     return jwt.encode({"sub": subject, "kind": kind, "iat": issued, "exp": issued + timedelta(minutes=minutes),
-                       "jti": uuid.uuid4().hex, **claims}, get_settings().secret_key, algorithm="HS256")
+                       "at": issued.timestamp(), "jti": uuid.uuid4().hex, **claims}, get_settings().secret_key, algorithm="HS256")
 
 
 def read_token(token: str, kind: str) -> dict:
@@ -76,14 +78,36 @@ def open_here(request: Request) -> bool:
     s = get_settings()
     if not s.open_dashboards or not s.demo_mode or s.is_production:
         return False
-    host = (request.headers.get("host") or "").rsplit(":", 1)[0].strip("[]").lower()
-    if s.share_host and host == s.share_host.lower():  # the owner chose to share the demonstration through this one link
+    host = _host(request)
+    if public_link(request):  # the owner chose to share the demonstration through this one link
         return True
     try:
         near = any(ipaddress.ip_address(request.client.host) in ipaddress.ip_network(n.strip()) for n in s.open_dashboards_network.split(",")) if request.client else False
     except ValueError:
         near = False
     return near and host in ("localhost", "127.0.0.1", "::1")
+
+
+def _host(request: Request) -> str:
+    return (request.headers.get("host") or "").rsplit(":", 1)[0].strip("[]").lower()
+
+
+def public_link(request: Request) -> bool:
+    """Is this visitor using the shared link? Then real entries by other people stay hidden from them."""
+    s = get_settings()
+    return bool(s.share_host) and s.share_host.lower() in (_host(request), "*")
+
+
+def account_of(db: Session, token: str) -> User:
+    """The person behind a sign-in ticket. While the emergency lock is on, tickets from before it are dead."""
+    data = read_token(token, "staff")
+    user = db.get(User, uuid.UUID(data["sub"]))
+    if not user or not user.is_active or user.deleted_at or user.token_version != data.get("tv"):
+        raise HTTPException(401, "Your session has ended. Please sign in again.")
+    lock = guard.lock_state()
+    if lock["on"] and data.get("at", data["iat"]) < datetime.fromisoformat(lock["since"]).timestamp():
+        raise HTTPException(401, "All sign-ins were ended for safety. Please sign in again.")
+    return user
 
 
 def demo_person(db: Session, chosen: str | None) -> User | None:
@@ -98,14 +122,38 @@ def demo_person(db: Session, chosen: str | None) -> User | None:
     return db.scalar(people.where(Role.code == DEFAULT_ROLE).order_by(User.created_at).limit(1))
 
 
-def current_user(request: Request, db: Session = Depends(get_db), al_session: str | None = Cookie(default=None), al_working_as: str | None = Cookie(default=None),
+def current_user(request: Request, response: Response, db: Session = Depends(get_db), al_session: str | None = Cookie(default=None), al_working_as: str | None = Cookie(default=None),
                  authorization: str | None = Header(default=None),
                  x_azad_ledger: str | None = Header(default=None)) -> User:
+    user = _who(request, db, al_session, al_working_as, authorization, x_azad_ledger)
+    if guard.lock_state()["on"]:
+        db.info["visitor"] = db.info.get("visitor") or NOBODY  # emergency lock: real entries are closed for everybody, signed in or not
+    elif db.info.get("visitor") and request.method not in ("GET", "HEAD", "OPTIONS"):
+        db.info["visitor"] = remember(request, response)  # whatever is written now belongs to this browser alone
+    db.expunge_all()  # nothing that was read before the limits were set may stay in memory
+    return db.scalar(select(User).where(User.id == user.id), execution_options=ALL)
+
+
+def _who(request: Request, db: Session, al_session: str | None, al_working_as: str | None, authorization: str | None, x_azad_ledger: str | None) -> User:
     bearer = _bearer(authorization)
     token = bearer or al_session
-    if not bearer and open_here(request):  # the demonstration ignores old sign-in cookies
+    db.info.pop("visitor", None)
+    db.info.pop("owner", None)
+    if not bearer and open_here(request):
         if request.method not in ("GET", "HEAD", "OPTIONS") and x_azad_ledger != "1":
             raise HTTPException(403, "Missing request header.")
+        real = None
+        if al_session:
+            try:
+                real = account_of(db, al_session)
+            except HTTPException:
+                real = None  # an old ticket: carry on as a visitor
+        if real and not real.is_synthetic:
+            if real.role.code != "ADMIN":
+                return real
+            db.info["owner"], db.info["owner_id"] = real.full_name, real.id
+            return demo_person(db, al_working_as) or real
+        db.info["visitor"] = visitor_of(request) if public_link(request) else None
         if user := demo_person(db, al_working_as):
             return user
     if not token:
@@ -113,10 +161,9 @@ def current_user(request: Request, db: Session = Depends(get_db), al_session: st
     # Cookie sessions must send a custom header on writes. Other sites cannot do that without CORS permission.
     if not bearer and request.method not in ("GET", "HEAD", "OPTIONS") and x_azad_ledger != "1":
         raise HTTPException(403, "Missing request header.")
-    data = read_token(token, "staff")
-    user = db.get(User, uuid.UUID(data["sub"]))
-    if not user or not user.is_active or user.deleted_at or user.token_version != data.get("tv"):
-        raise HTTPException(401, "Your session has ended. Please sign in again.")
+    user = account_of(db, token)
+    if user.is_synthetic and public_link(request):
+        db.info["visitor"] = visitor_of(request)  # the invented accounts have a known password: they open only invented cases
     return user
 
 
@@ -172,7 +219,13 @@ limiter = RateLimiter()
 
 def rate_limit(name: str, limit: int, window_s: int):
     def dep(request: Request) -> None:
-        ip = request.client.host if request.client else "unknown"
-        limiter.check(f"{name}:{ip}", limit, window_s)
+        ip = guard.address(request)
+        try:
+            limiter.check(f"{name}:{ip}", limit, window_s)
+            if limiter.enabled and get_settings().behind_proxy:
+                guard.shared_limit(name, ip, limit, window_s)
+        except HTTPException:
+            guard.note(request, "TOO_FAST")
+            raise
 
     return dep

@@ -7,19 +7,19 @@ import uuid
 from datetime import date
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import audit, storage
+from .. import audit, guard, privacy, storage
 from ..clock import now, today
 from ..config import get_settings
 from ..db import get_db
 from ..enums import ActorKind, ApplicationFileKind, ApplicationStatus
 from ..models import LawyerApplication, LawyerApplicationFile, Organisation, Role, User
 from ..ocr import engine
-from ..security import _bearer, hash_password, limiter, random_code, rate_limit, require, sha256, verify_password
+from ..security import _bearer, hash_password, limiter, public_link, random_code, rate_limit, require, sha256, verify_password
 from ..services import textnorm
 from ..services.core import notify, users_with
 from ..services.lawyers import AREAS, CHECKS, COUNCILS, COURTS, approved, card, open_cases
@@ -158,9 +158,9 @@ def form() -> dict:
 
 
 @router.post("/lawyers/applications", dependencies=[Depends(rate_limit("lawyer-apply", 10, 3600))])
-def begin(db: Session = DB) -> dict:
+def begin(request: Request, response: Response, db: Session = DB) -> dict:
     token = secrets.token_urlsafe(32)
-    x = LawyerApplication(reference=f"L{now().year % 100}-{random_code(6)}", token_hash=sha256(token), details="{}")
+    x = LawyerApplication(reference=f"L{now().year % 100}-{random_code(6)}", token_hash=sha256(token), details="{}", visitor_key=privacy.remember(request, response) if public_link(request) else None)
     db.add(x)
     db.commit()
     db.refresh(x)
@@ -174,11 +174,12 @@ class Reopen(BaseModel):
 
 
 @router.post("/lawyers/applications/open", dependencies=[Depends(rate_limit("lawyer-open", 15, 900))])
-def reopen(body: Reopen, db: Session = DB) -> dict:
+def reopen(body: Reopen, request: Request, db: Session = DB) -> dict:
     ref = body.reference.strip().upper()
     limiter.check(f"lawyer-ref:{ref}", 8, 900)
     x = db.scalar(select(LawyerApplication).where(LawyerApplication.reference == ref, func.lower(LawyerApplication.email) == body.email.strip().lower()))
     if not verify_password(body.password, x.password_hash if x else None):
+        guard.note(request, "BAD_PASSWORD")
         raise HTTPException(401, "The number, email or password is not correct.")
     token = secrets.token_urlsafe(32)
     x.token_hash = sha256(token)
@@ -335,13 +336,13 @@ def decide(app_id: uuid.UUID, body: Decide, db: Session = DB, user: User = REVIE
             raise HTTPException(400, "Write who you asked at the bar council, or how you checked its roll, and when.")
         if x.licence_valid_until and x.licence_valid_until < today():
             raise HTTPException(400, "This licence has ended. Ask for the new one.")
-        if db.scalar(select(User.id).where(func.lower(User.email) == x.email)):
+        if db.scalar(select(User.id).where(func.lower(User.email) == x.email), execution_options=privacy.ALL):
             raise HTTPException(409, "An account with this email already exists.")
         s = get_settings()
         # In the password-free demonstration the new lawyer appears under "View as", like the other invented people.
-        demo = s.demo_mode and s.open_dashboards and not s.is_production
+        demo = s.demo_mode and s.open_dashboards and not s.is_production and not db.info.get("owner")
         org = db.scalar(select(Organisation).where(Organisation.kind == "LEGAL_AID").order_by(Organisation.created_at).limit(1))
-        u = User(email=x.email, full_name=f"Adv. {x.full_name}" if not (x.full_name or "").lower().startswith("adv") else x.full_name, password_hash=x.password_hash, role_id=db.scalar(select(Role.id).where(Role.code == "LAWYER")), organisation_id=org.id if org else None, is_synthetic=demo)
+        u = User(email=x.email, full_name=f"Adv. {x.full_name}" if not (x.full_name or "").lower().startswith("adv") else x.full_name, password_hash=x.password_hash, role_id=db.scalar(select(Role.id).where(Role.code == "LAWYER")), organisation_id=org.id if org else None, is_synthetic=demo, visitor_key=db.info.get("visitor"))
         db.add(u)
         db.flush()
         x.user_id = u.id

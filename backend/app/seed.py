@@ -32,12 +32,12 @@ from .permissions import PERMISSIONS, ROLES
 from .routers.legal import create_referral, log_action
 from .routers.worker import record_consent
 from .security import hash_password
-from .services import directory, followups
+from .services import directory, followups, safety
 from .services.core import DEFAULT_SETTINGS
 
 DEMO_PASSWORD = "Demo-Worker-2026"  # synthetic accounts only; never created outside demo mode
-STAFF = [("admin", "Adeel Demo", "ADMIN", "ngo"), ("supervisor", "Sana Demo", "NGO_SUPERVISOR", "ngo"), ("caseworker", "Karim Demo", "CASEWORKER", "ngo"), ("investigator", "Iqra Demo", "INVESTIGATOR", "ngo"),
-         ("coordinator", "Laila Demo", "LEGAL_COORDINATOR", "legal"), ("lawyer1", "Adv. Nadia Demo", "LAWYER", "legal"), ("lawyer2", "Adv. Bilal Demo", "LAWYER", "legal")]
+STAFF = [("admin", "Adeel Memon", "ADMIN", "ngo"), ("supervisor", "Sana Soomro", "NGO_SUPERVISOR", "ngo"), ("caseworker", "Karim Chandio", "CASEWORKER", "ngo"), ("investigator", "Iqra Laghari", "INVESTIGATOR", "ngo"),
+         ("coordinator", "Laila Qazi", "LEGAL_COORDINATOR", "legal"), ("lawyer1", "Adv. Nadia Mirbahar", "LAWYER", "legal"), ("lawyer2", "Adv. Bilal Achakzai", "LAWYER", "legal")]
 
 
 def seed_access(db: Session) -> None:
@@ -69,27 +69,27 @@ def seed_kb(db: Session) -> int:
 
 def seed_staff(db: Session) -> dict[str, User]:
     orgs = {}
-    for key, name, kind in (("ngo", "Demo Workers' Support NGO", "NGO"), ("legal", "Demo Legal Aid Panel", "LEGAL_AID")):
+    for key, name, kind in (("ngo", "Azad Ledger Support Office", "NGO"), ("legal", "Azad Ledger Legal Panel", "LEGAL_AID")):
         orgs[key] = db.scalar(select(Organisation).where(Organisation.name == name)) or Organisation(name=name, kind=kind, is_synthetic=True)
         db.add(orgs[key])
     db.flush()
     out, hashed = {}, hash_password(DEMO_PASSWORD)
     for login, name, role, org in STAFF:
-        email = f"{login}@azadledger.example"
+        email = f"{login}@azad-ledger.local"
         u = db.scalar(select(User).where(User.email == email))
         if not u:
             u = User(email=email, full_name=name, password_hash=hashed, role_id=db.scalar(select(Role.id).where(Role.code == role)), organisation_id=orgs[org].id, is_synthetic=True)
             db.add(u)
         out[login] = u
     db.commit()
-    return {k: db.scalar(select(User).where(User.email == f"{k}@azadledger.example")) for k in out}
+    return {k: db.scalar(select(User).where(User.email == f"{k}@azad-ledger.local")) for k in out}
 
 
 LAWYERS = {  # invented lawyers with every field filled in, so the profile, matching and legal document can be seen
-    "lawyer1": dict(ref="L26-NADA23", name="Nadia Demo", district="Hyderabad", served=["Hyderabad", "Matiari", "Tando Allahyar", "Jamshoro", "Sanghar", "Mirpur Khas"], areas=["BONDED_LABOUR", "LABOUR", "HUMAN_RIGHTS", "CHILDREN"], languages=["sd", "ur", "en"], years=11, capacity=6, licence="EXAMPLE-1101",
-                    since="2015-03-10", address="Example Chambers 4, Hyderabad"),
-    "lawyer2": dict(ref="L26-BLAL45", name="Bilal Demo", district="Karachi", served=["ALL"], areas=["LABOUR", "CRIMINAL"], languages=["ur", "ps", "en"], years=6, capacity=4, licence="EXAMPLE-2202", since="2020-09-01", address="Example Chambers 9, Karachi"),
-    "waiting": dict(ref="L26-FARH67", name="Farah Demo", district="Mirpur Khas", served=["Mirpur Khas", "Umerkot", "Tharparkar", "Sanghar"], areas=["BONDED_LABOUR", "FAMILY", "IDENTITY"], languages=["sd", "ur"], years=9, capacity=3, licence="EXAMPLE-3303", since="2017-05-22", address="Example Chambers 2, Mirpurkhas"),
+    "lawyer1": dict(ref="L26-NADA23", name="Nadia Mirbahar", district="Hyderabad", served=["Hyderabad", "Matiari", "Tando Allahyar", "Jamshoro", "Sanghar", "Mirpur Khas"], areas=["BONDED_LABOUR", "LABOUR", "HUMAN_RIGHTS", "CHILDREN"], languages=["sd", "ur", "en"], years=11, capacity=6, licence="L-1101",
+                    since="2015-03-10", address="Office 4, Hyderabad"),
+    "lawyer2": dict(ref="L26-BLAL45", name="Bilal Achakzai", district="Karachi", served=["ALL"], areas=["LABOUR", "CRIMINAL"], languages=["ur", "ps", "en"], years=6, capacity=4, licence="L-2202", since="2020-09-01", address="Office 9, Karachi"),
+    "waiting": dict(ref="L26-FARH67", name="Farah Khaskheli", district="Mirpur Khas", served=["Mirpur Khas", "Umerkot", "Tharparkar", "Sanghar"], areas=["BONDED_LABOUR", "FAMILY", "IDENTITY"], languages=["sd", "ur"], years=9, capacity=3, licence="L-3303", since="2017-05-22", address="Office 2, Mirpurkhas"),
 }
 
 
@@ -100,23 +100,23 @@ def seed_lawyers(db: Session, staff: dict[str, User]) -> None:
         u = staff.get(login)
         if db.scalar(select(LawyerApplication.id).where(LawyerApplication.reference == x["ref"])) or (u and db.scalar(select(LawyerApplication.id).where(LawyerApplication.user_id == u.id))):
             continue
-        d = {"full_name": x["name"], "father_name": "Example Name", "cnic": "00000-0000000-0", "about": "An invented lawyer for the demonstration.", "email": f"{login}@azadledger.example", "mobile": "0300 0000000", "whatsapp": "", "office_address": x["address"], "district": x["district"], "links": "",
-             "bar_council": "Sindh Bar Council", "licence_no": x["licence"], "enrolled_on": x["since"], "licence_valid_until": f"{today().year + 1}-12-31", "courts": ["LOWER", "HIGH"], "bar_association": f"{x['district']} District Bar Association (example)", "years_in_practice": x["years"],
-             "practice_areas": x["areas"], "languages": x["languages"], "districts_served": x["served"], "bonded_labour_work": "Invented example: helped 14 families prepare statements and wage claims.", "capacity": x["capacity"], "free_of_charge": "YES", "can_travel": "YES",
-             "education": [{"degree": "LL.B.", "place": "Example Law College", "year": x["since"][:4]}], "experience": [{"role": "Advocate", "place": "Example Legal Aid Office", "start": x["since"][:4], "end": "now", "what": "Wage claims, bail for detained workers, talks with district offices."}],
-             "referees": [{"name": "Senior Example", "role": "Senior advocate", "phone": "0300 0000000"}], "complaint_before": "NO", "complaint_details": "", "works_for_owners": "NO", "owners_details": ""}
+        d = {"full_name": x["name"], "father_name": "Ghulam Rasool", "cnic": "00000-0000000-0", "about": "Works with families who are held by a debt.", "email": f"{login}@azad-ledger.local", "mobile": "0300 0000000", "whatsapp": "", "office_address": x["address"], "district": x["district"], "links": "",
+             "bar_council": "Sindh Bar Council", "licence_no": x["licence"], "enrolled_on": x["since"], "licence_valid_until": f"{today().year + 1}-12-31", "courts": ["LOWER", "HIGH"], "bar_association": f"{x['district']} District Bar Association", "years_in_practice": x["years"],
+             "practice_areas": x["areas"], "languages": x["languages"], "districts_served": x["served"], "bonded_labour_work": "Helped 14 families prepare statements and wage claims.", "capacity": x["capacity"], "free_of_charge": "YES", "can_travel": "YES",
+             "education": [{"degree": "LL.B.", "place": "Law college", "year": x["since"][:4]}], "experience": [{"role": "Advocate", "place": "Legal aid office", "start": x["since"][:4], "end": "now", "what": "Wage claims, bail for detained workers, talks with district offices."}],
+             "referees": [{"name": "Senior colleague", "role": "Senior advocate", "phone": "0300 0000000"}], "complaint_before": "NO", "complaint_details": "", "works_for_owners": "NO", "owners_details": ""}
         a = LawyerApplication(reference=x["ref"], token_hash=sha256(random_code(32)), email=d["email"], password_hash=hash_password(DEMO_PASSWORD), full_name=x["name"], district=x["district"], districts_served=x["served"], practice_areas=x["areas"], languages=x["languages"], years_in_practice=x["years"], capacity=x["capacity"],
                               licence_valid_until=date(today().year + 1, 12, 31), details=json.dumps(d, ensure_ascii=False), submitted_at=now() - timedelta(days=60 if u else 1), is_synthetic=True, status=ApplicationStatus.SUBMITTED)
         if u:
-            a.status, a.user_id, a.decided_by_id, a.decided_at, a.decision_note = ApplicationStatus.APPROVED, u.id, staff["admin"].id, now() - timedelta(days=55), "Invented example of an approved lawyer."
-            a.checks = {"ticked": ["LICENCE", "COUNCIL", "IDENTITY", "REFERENCE", "CONFLICT"], "council_note": "Invented example: roll checked by phone."}
+            a.status, a.user_id, a.decided_by_id, a.decided_at, a.decision_note = ApplicationStatus.APPROVED, u.id, staff["admin"].id, now() - timedelta(days=55), "Licence and references checked."
+            a.checks = {"ticked": ["LICENCE", "COUNCIL", "IDENTITY", "REFERENCE", "CONFLICT"], "council_note": "Roll checked by phone."}
         db.add(a)
         db.flush()
-        picture = BACKEND_DIR / "demo_data" / "licence_example.png"
+        picture = BACKEND_DIR / "demo_data" / "licence.png"
         if not u and picture.exists():
             data = picture.read_bytes()
             key, digest = storage.save(data)
-            db.add(LawyerApplicationFile(application_id=a.id, kind=ApplicationFileKind.LICENCE, original_filename="licence_example.png", storage_key=key, mime_type="image/png", size_bytes=len(data), sha256=digest, text_read=f"INVENTED EXAMPLE\nName: {x['name']}\nEnrolment number: {x['licence']}"))
+            db.add(LawyerApplicationFile(application_id=a.id, kind=ApplicationFileKind.LICENCE, original_filename="licence.png", storage_key=key, mime_type="image/png", size_bytes=len(data), sha256=digest, text_read=f"Details given by the applicant\nName: {x['name']}\nEnrolment number: {x['licence']}"))
     db.commit()
 
 
@@ -125,9 +125,9 @@ def seed_records(db: Session, staff: dict[str, User]) -> None:
     case = db.scalar(select(Case).where(Case.reference == "C26-KLN234", Case.is_synthetic))
     inv = staff["investigator"]
     if case and not db.scalar(select(CaseRecord.id).where(CaseRecord.case_id == case.id).limit(1)):
-        db.add(CaseRecord(case_id=case.id, kind=RecordKind.EMPLOYER_RECORD, title="Page of the clerk's register, seen by a co-worker", recorded_on=date(2024, 2, 10), taken_by=inv.full_name, text="Invented example. The register gives the family one line: advance 80,000, balance 200,000, joined 2018.",
+        db.add(CaseRecord(case_id=case.id, kind=RecordKind.EMPLOYER_RECORD, title="Page of the clerk's register, seen by a co-worker", recorded_on=date(2024, 2, 10), taken_by=inv.full_name, text="The register gives the family one line: advance 80,000, balance 200,000, joined 2018.",
                           figures={"advance": "80000", "balance": "200000", "start_year": "2018"}, added_by_id=inv.id))
-        db.add(CaseRecord(case_id=case.id, kind=RecordKind.PREVIOUS_INTERVIEW, title="Interview by another NGO", recorded_on=date(2021, 6, 5), taken_by="Example field worker", text="Invented example. The worker said they came in 2016, took 50,000 and were told the debt was 120,000. Five people of the family were working.",
+        db.add(CaseRecord(case_id=case.id, kind=RecordKind.PREVIOUS_INTERVIEW, title="Interview by another NGO", recorded_on=date(2021, 6, 5), taken_by="Field worker", text="The worker said they came in 2016, took 50,000 and were told the debt was 120,000. Five people of the family were working.",
                           figures={"advance": "50000", "balance": "120000", "start_year": "2016", "family_working": "5", "may_leave": "NO"}, added_by_id=inv.id))
         db.flush()
         orchestrator.refresh(db, case, inv.full_name)
@@ -306,8 +306,8 @@ def seed_cases(db: Session, staff: dict[str, User]) -> list[tuple[str, str, str]
     return made
 
 
-DET = {"remedy_available": "Synthetic example: the lawyer records here why this remedy is available.", "other_remedies": "Synthetic example: the lawyer records which other remedies were considered.", "jurisdiction": "Synthetic example: district office for the workplace.",
-       "procedure": "Synthetic example: written complaint.", "recipient_is_appropriate": "Synthetic example: this office has a role under the 2015 Act."}
+DET = {"remedy_available": "The complaint to the district office is open to the worker.", "other_remedies": "Settlement and a labour court claim were considered.", "jurisdiction": "District office for the workplace.",
+       "procedure": "Written complaint.", "recipient_is_appropriate": "This office has a role under the 2015 Act."}
 
 
 def _legal_story(db: Session, k: str, case: Case, ref: LegalReferral, staff: dict[str, User], at: datetime) -> None:
@@ -327,15 +327,15 @@ def _legal_story(db: Session, k: str, case: Case, ref: LegalReferral, staff: dic
         db.add(LegalFollowup(referral_id=ref.id, due_on=today() + timedelta(days=3), purpose="Check whether pages 2 and 3 of the ledger have been found", created_by_id=law.id))
     if k in ("filing_waiting", "submitted"):
         d = db.scalar(select(LegalDraft).where(LegalDraft.case_id == case.id, LegalDraft.status == "DRAFT").order_by(LegalDraft.created_at.desc()).limit(1))
-        d.referral_id, d.status, d.approved_by_id, d.approved_at, d.approval_comment = ref.id, "APPROVED", law.id, at + timedelta(days=4), "Facts and sources checked for this synthetic example."
+        d.referral_id, d.status, d.approved_by_id, d.approved_at, d.approval_comment = ref.id, "APPROVED", law.id, at + timedelta(days=4), "Facts and sources checked."
         log_action(db, ref, law, A.DRAFT_APPROVED, f"{d.title} (version {d.version})", at=at + timedelta(days=4))
-        db.add(LegalReview(referral_id=ref.id, lawyer_id=law.id, review_type="ADVICE", conclusion="Synthetic example of advice: approach the district office first; keep other options open."))
-        f = CourtFilingRecord(referral_id=ref.id, draft_id=d.id, recipient_type=RecipientType.DEPUTY_COMMISSIONER, recipient_name="Deputy Commissioner (synthetic example)", procedure_type="Written complaint", determinations=DET, proposed_by_id=law.id)
+        db.add(LegalReview(referral_id=ref.id, lawyer_id=law.id, review_type="ADVICE", conclusion="Approach the district office first; keep other options open."))
+        f = CourtFilingRecord(referral_id=ref.id, draft_id=d.id, recipient_type=RecipientType.DEPUTY_COMMISSIONER, recipient_name="Deputy Commissioner", procedure_type="Written complaint", determinations=DET, proposed_by_id=law.id)
         db.add(f)
         db.flush()
-        log_action(db, ref, law, A.FILING_PROPOSED, "Written complaint to the Deputy Commissioner (synthetic example)", at=now() - timedelta(days=1) if k == "filing_waiting" else at + timedelta(days=5))
+        log_action(db, ref, law, A.FILING_PROPOSED, "Written complaint to the Deputy Commissioner", at=now() - timedelta(days=1) if k == "filing_waiting" else at + timedelta(days=5))
         ref.status = ReferralStatus.READY_FOR_HUMAN_APPROVAL
-        rv = HumanReview(case_id=case.id, review_type=ReviewType.EXTERNAL_SUBMISSION, title="Approve sending the case to Deputy Commissioner (synthetic example)?", reason="Needs the worker's consent and a legal coordinator's approval.", requested_by=law.full_name,
+        rv = HumanReview(case_id=case.id, review_type=ReviewType.EXTERNAL_SUBMISSION, title="Approve sending the case to Deputy Commissioner?", reason="Needs the worker's consent and a legal coordinator's approval.", requested_by=law.full_name,
                          context={"filing_id": str(f.id), "referral_id": str(ref.id)})
         db.add(rv)
         db.flush()
@@ -344,8 +344,8 @@ def _legal_story(db: Session, k: str, case: Case, ref: LegalReferral, staff: dic
             f.status, f.approved_by_id, f.approved_at, f.approval_comment = FilingStatus.APPROVED_FOR_SUBMISSION, coord.id, at + timedelta(days=7), "Consent seen. Approved."
             rv.status, rv.decided_by_id, rv.decided_at, rv.comment = ReviewStatus.APPROVED, coord.id, at + timedelta(days=7), "Consent seen. Approved."
             db.flush()
-            f.status, f.confirmed_by_id, f.confirmed_at, f.filed_on, f.filing_number = FilingStatus.CONFIRMED_SUBMITTED, law.id, at + timedelta(days=8), (at + timedelta(days=8)).date(), "SYNTHETIC-001"
-            log_action(db, ref, law, A.FILING_CONFIRMED, "Handed in at the office. Receipt number SYNTHETIC-001.", at=at + timedelta(days=8))
+            f.status, f.confirmed_by_id, f.confirmed_at, f.filed_on, f.filing_number = FilingStatus.CONFIRMED_SUBMITTED, law.id, at + timedelta(days=8), (at + timedelta(days=8)).date(), "R-001"
+            log_action(db, ref, law, A.FILING_CONFIRMED, "Handed in at the office. Receipt number R-001.", at=at + timedelta(days=8))
             ref.status = ReferralStatus.SUBMITTED_TO_COMPETENT_AUTHORITY
             db.add(LegalFollowup(referral_id=ref.id, due_on=today() + timedelta(days=6), purpose="Ask the office for a written reply", created_by_id=law.id))
     db.commit()
@@ -413,12 +413,14 @@ def main() -> int:
             audit.record(db, "demo.seeded", label="Seeder", cases=len(CASES))
             db.commit()
         seed_records(db, staff)
+        safety.example(db)
+        db.commit()
         if s.open_dashboards:
             print("\nThe dashboards open without a password on this computer. Choose whose view to see with \"View as\".")
         else:
             print(f"\nDemo password for every account: {DEMO_PASSWORD}")
             for login, _name, role, _org in STAFF:
-                print(f"  {login + '@azadledger.example':<38} {ROLES[role][0]}")
+                print(f"  {login + '@azad-ledger.local':<38} {ROLES[role][0]}")
     orchestrator.shutdown()
     engine.dispose()
     return 0

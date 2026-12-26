@@ -30,7 +30,7 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from . import enums as e
-from .crypto import EncryptedText
+from .crypto import EncryptedJSON, EncryptedText
 from .db import Base
 
 
@@ -104,6 +104,7 @@ class User(PK, Stamps, SoftDelete, Base):
     last_login_at: Mapped[datetime | None] = mapped_column(TS)
     token_version: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
     is_synthetic: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    visitor_key: Mapped[str | None] = mapped_column(String(64), index=True)  # which browser on the public link entered this (a one-way fingerprint)
     role: Mapped[Role] = relationship(lazy="joined")
     organisation: Mapped[Organisation | None] = relationship(lazy="joined")
 
@@ -115,7 +116,7 @@ class Worker(PK, Stamps, SoftDelete, Base):
     __tablename__ = "workers"
     ledger_id: Mapped[str] = mapped_column(String(24), unique=True)
     is_pseudonymous: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
-    alias: Mapped[str | None] = mapped_column(String(120))
+    alias: Mapped[str | None] = mapped_column(EncryptedText)
     full_name: Mapped[str | None] = mapped_column(EncryptedText)
     phone: Mapped[str | None] = mapped_column(EncryptedText)
     cnic: Mapped[str | None] = mapped_column(EncryptedText)
@@ -124,7 +125,7 @@ class Worker(PK, Stamps, SoftDelete, Base):
     approx_age: Mapped[int | None] = mapped_column(Integer)
     preferred_language: Mapped[e.Language] = enum_col(e.Language)
     identity_status: Mapped[e.IdentityStatus] = enum_col(e.IdentityStatus, default=e.IdentityStatus.IDENTITY_NOT_PROVIDED)
-    identity_note: Mapped[str | None] = mapped_column(Text)
+    identity_note: Mapped[str | None] = mapped_column(EncryptedText)
     is_synthetic: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
 
 
@@ -148,9 +149,11 @@ class Case(PK, Stamps, SoftDelete, Base):
     wants_legal_help: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     submitted_at: Mapped[datetime] = mapped_column(TS, server_default=func.now(), index=True)
     closed_at: Mapped[datetime | None] = mapped_column(TS)
-    closure_reason: Mapped[str | None] = mapped_column(Text)
+    closure_reason: Mapped[str | None] = mapped_column(EncryptedText)
     retention_review_on: Mapped[date | None] = mapped_column(Date)
     is_synthetic: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    visitor_key: Mapped[str | None] = mapped_column(String(64), index=True)  # which browser on the public link entered this (a one-way fingerprint)
+    protected_at: Mapped[datetime | None] = mapped_column(TS)  # set by a safety alert: names and place only for the people who act on it
     worker: Mapped[Worker] = relationship(lazy="joined")
     assigned_to: Mapped[User | None] = relationship(lazy="joined")
     complaint: Mapped[Complaint | None] = relationship(back_populates="case", uselist=False)
@@ -162,7 +165,7 @@ class CaseStatusHistory(PK, Base):
     from_status: Mapped[str | None] = mapped_column(String(48))
     to_status: Mapped[str] = mapped_column(String(48))
     actor_label: Mapped[str] = mapped_column(String(160))
-    note: Mapped[str | None] = mapped_column(Text)
+    note: Mapped[str | None] = mapped_column(EncryptedText)
     at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
 
 
@@ -184,6 +187,7 @@ class IntakeSession(PK, Stamps, Base):
     channel: Mapped[str] = mapped_column(String(20), default="WEB", server_default="WEB")  # WEB | STAFF_ASSISTED
     case_id: Mapped[uuid.UUID | None] = fk("cases.id", nullable=True, ondelete="CASCADE")
     expires_at: Mapped[datetime] = mapped_column(TS)
+    visitor_key: Mapped[str | None] = mapped_column(String(64), index=True)  # which browser on the public link entered this (a one-way fingerprint)
     answers: Mapped[list[IntakeAnswer]] = relationship(back_populates="session", order_by="IntakeAnswer.answered_at",
                                                        cascade="all, delete-orphan")
 
@@ -194,8 +198,8 @@ class IntakeAnswer(PK, Base):
     question_key: Mapped[str] = mapped_column(String(60))
     question_shown: Mapped[str] = mapped_column(Text)
     original_answer: Mapped[str | None] = mapped_column(EncryptedText)
-    choice: Mapped[str | None] = mapped_column(String(200))
-    normalised: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    choice: Mapped[str | None] = mapped_column(EncryptedText)
+    normalised: Mapped[dict[str, Any]] = mapped_column(EncryptedJSON, default=dict)
     input_method: Mapped[str] = mapped_column(String(20), default="TEXT")  # TEXT | CHOICE | VOICE | STORY | SKIPPED | DONT_KNOW
     is_correction: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     superseded: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
@@ -217,8 +221,8 @@ class Complaint(PK, Stamps, Base):
     summary_method: Mapped[str] = mapped_column(String(40), default="TEMPLATE")
     worker_correction_note: Mapped[str | None] = mapped_column(EncryptedText)
     worker_confirmed_at: Mapped[datetime | None] = mapped_column(TS)
-    structured: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
-    missing_information: Mapped[list[Any]] = mapped_column(JSONB, default=list)
+    structured: Mapped[dict[str, Any]] = mapped_column(EncryptedJSON, default=dict)
+    missing_information: Mapped[list[Any]] = mapped_column(EncryptedJSON, default=list)
     case: Mapped[Case] = relationship(back_populates="complaint")
 
 
@@ -244,16 +248,16 @@ class EmploymentTimelineEvent(PK, Stamps, Base):
     case_id: Mapped[uuid.UUID] = fk("cases.id", ondelete="CASCADE")
     history_id: Mapped[uuid.UUID | None] = fk("employment_histories.id", ondelete="CASCADE", nullable=True)
     event_type: Mapped[str] = mapped_column(String(40))
-    description: Mapped[str] = mapped_column(Text)
+    description: Mapped[str] = mapped_column(EncryptedText)
     date_earliest: Mapped[date | None] = mapped_column(Date)
     date_latest: Mapped[date | None] = mapped_column(Date)
     date_precision: Mapped[e.DatePrecision] = enum_col(e.DatePrecision, default=e.DatePrecision.UNKNOWN)
     source_type: Mapped[e.SourceType] = enum_col(e.SourceType)
-    source_detail: Mapped[str | None] = mapped_column(Text)
-    uncertainty: Mapped[str] = mapped_column(Text, default="")
+    source_detail: Mapped[str | None] = mapped_column(EncryptedText)
+    uncertainty: Mapped[str] = mapped_column(EncryptedText, default="")
     verification_status: Mapped[e.EventVerification] = enum_col(e.EventVerification, default=e.EventVerification.UNVERIFIED)
     reviewer_id: Mapped[uuid.UUID | None] = fk("users.id", nullable=True)
-    reviewer_notes: Mapped[str | None] = mapped_column(Text)
+    reviewer_notes: Mapped[str | None] = mapped_column(EncryptedText)
     generated_by_agent: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
 
 
@@ -296,7 +300,7 @@ class OcrExtraction(PK, Stamps, Base):
     raw_text: Mapped[str] = mapped_column(EncryptedText)
     corrected_text: Mapped[str | None] = mapped_column(EncryptedText)
     mean_confidence: Mapped[Decimal | None] = mapped_column(Numeric(5, 1))
-    parsed: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    parsed: Mapped[dict[str, Any]] = mapped_column(EncryptedJSON, default=dict)
     review_state: Mapped[e.ReviewState] = enum_col(e.ReviewState, default=e.ReviewState.UNREVIEWED)
     reviewed_by_id: Mapped[uuid.UUID | None] = fk("users.id", nullable=True)
     reviewed_at: Mapped[datetime | None] = mapped_column(TS)
@@ -308,7 +312,7 @@ class WitnessStatement(PK, Stamps, Base):
     __table_args__ = (CheckConstraint("consent_given", name="consent_required"),
                       CheckConstraint("safety_assessed", name="safety_required"))
     case_id: Mapped[uuid.UUID] = fk("cases.id", ondelete="CASCADE")
-    witness_alias: Mapped[str] = mapped_column(String(120))
+    witness_alias: Mapped[str] = mapped_column(EncryptedText)
     relationship_to_worker: Mapped[str] = mapped_column(String(40))  # FAMILY | CO_WORKER | NEIGHBOUR | EMPLOYER_SIDE | OTHER
     is_independent: Mapped[bool] = mapped_column(Boolean)
     consent_given: Mapped[bool] = mapped_column(Boolean)
@@ -334,7 +338,7 @@ class Claim(PK, Stamps, Base):
     category: Mapped[e.ClaimCategory] = enum_col(e.ClaimCategory)
     original_wording: Mapped[str] = mapped_column(EncryptedText)
     original_language: Mapped[e.Language] = enum_col(e.Language)
-    normalised_text: Mapped[str] = mapped_column(Text)
+    normalised_text: Mapped[str] = mapped_column(EncryptedText)
     value_amount: Mapped[Decimal | None] = mapped_column(Money)
     value_unit: Mapped[str | None] = mapped_column(String(40))
     date_earliest: Mapped[date | None] = mapped_column(Date)
@@ -343,12 +347,12 @@ class Claim(PK, Stamps, Base):
     reported_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
     status: Mapped[e.ClaimStatus] = enum_col(e.ClaimStatus, default=e.ClaimStatus.UNVERIFIED)
     proposed_status: Mapped[e.ClaimStatus | None] = enum_col(e.ClaimStatus, nullable=True)
-    rationale: Mapped[str | None] = mapped_column(Text)
+    rationale: Mapped[str | None] = mapped_column(EncryptedText)
     unknowns: Mapped[list[Any]] = mapped_column(JSONB, default=list)
     next_steps: Mapped[list[Any]] = mapped_column(JSONB, default=list)
     reviewed_by_id: Mapped[uuid.UUID | None] = fk("users.id", nullable=True)
     reviewed_at: Mapped[datetime | None] = mapped_column(TS)
-    reviewer_comment: Mapped[str | None] = mapped_column(Text)
+    reviewer_comment: Mapped[str | None] = mapped_column(EncryptedText)
     generated_key: Mapped[str | None] = mapped_column(String(80))
     reviewed_by: Mapped[User | None] = relationship(lazy="joined")
     sources: Mapped[list[ClaimSource]] = relationship(back_populates="claim", cascade="all, delete-orphan",
@@ -364,9 +368,9 @@ class ClaimSource(PK, Stamps, Base):
     relation: Mapped[e.SourceRelation] = enum_col(e.SourceRelation)
     is_independent: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     human_confirmed: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
-    description: Mapped[str] = mapped_column(Text)
+    description: Mapped[str] = mapped_column(EncryptedText)
     value_amount: Mapped[Decimal | None] = mapped_column(Money)
-    value_text: Mapped[str | None] = mapped_column(String(200))
+    value_text: Mapped[str | None] = mapped_column(EncryptedText)
     evidence_id: Mapped[uuid.UUID | None] = fk("evidence_documents.id", nullable=True)
     witness_id: Mapped[uuid.UUID | None] = fk("witness_statements.id", nullable=True, ondelete="CASCADE")
     added_by_kind: Mapped[e.ActorKind] = enum_col(e.ActorKind, default=e.ActorKind.AGENT)
@@ -385,7 +389,7 @@ class ClaimVerificationAssessment(PK, Base):
     new_status: Mapped[str] = mapped_column(String(48))
     is_proposal: Mapped[bool] = mapped_column(Boolean)
     methods: Mapped[list[Any]] = mapped_column(JSONB, default=list)
-    rationale: Mapped[str] = mapped_column(Text)
+    rationale: Mapped[str] = mapped_column(EncryptedText)
     claim: Mapped[Claim] = relationship(back_populates="assessments")
 
 
@@ -394,13 +398,13 @@ class EvidenceConflict(PK, Stamps, Base):
     case_id: Mapped[uuid.UUID] = fk("cases.id", ondelete="CASCADE")
     topic: Mapped[e.ClaimCategory] = enum_col(e.ClaimCategory)
     title: Mapped[str] = mapped_column(String(200))
-    accounts: Mapped[list[Any]] = mapped_column(JSONB, default=list)
-    summary: Mapped[str] = mapped_column(Text)
+    accounts: Mapped[list[Any]] = mapped_column(EncryptedJSON, default=list)
+    summary: Mapped[str] = mapped_column(EncryptedText)
     possible_explanations: Mapped[list[Any]] = mapped_column(JSONB, default=list)
     questions: Mapped[list[Any]] = mapped_column(JSONB, default=list)
     safe_steps: Mapped[list[Any]] = mapped_column(JSONB, default=list)
     status: Mapped[e.ConflictStatus] = enum_col(e.ConflictStatus, default=e.ConflictStatus.OPEN)
-    resolution_note: Mapped[str | None] = mapped_column(Text)
+    resolution_note: Mapped[str | None] = mapped_column(EncryptedText)
     resolved_by_id: Mapped[uuid.UUID | None] = fk("users.id", nullable=True)
     resolved_at: Mapped[datetime | None] = mapped_column(TS)
 
@@ -430,7 +434,7 @@ class DebtTransaction(PK, Stamps, Base):
     description: Mapped[str] = mapped_column(EncryptedText)
     source: Mapped[e.DataSource] = enum_col(e.DataSource)
     review_state: Mapped[e.ReviewState] = enum_col(e.ReviewState, default=e.ReviewState.UNREVIEWED)
-    original_values: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    original_values: Mapped[dict[str, Any] | None] = mapped_column(EncryptedJSON)
     worker_says: Mapped[str | None] = mapped_column(String(10))  # RIGHT | WRONG: the worker's own check of the reading
     needs_check: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))  # unclear or handwritten number
     reviewed_by_id: Mapped[uuid.UUID | None] = fk("users.id", nullable=True)
@@ -443,9 +447,9 @@ class WageRecord(PK, Stamps, Base):
     rate_unit: Mapped[str] = mapped_column(String(30))
     units_worked: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
     amount_paid: Mapped[Decimal | None] = mapped_column(Money)
-    period_text: Mapped[str | None] = mapped_column(String(120))
+    period_text: Mapped[str | None] = mapped_column(EncryptedText)
     source: Mapped[e.DataSource] = enum_col(e.DataSource)
-    note: Mapped[str | None] = mapped_column(Text)
+    note: Mapped[str | None] = mapped_column(EncryptedText)
 
 
 class FinancialAnalysis(PK, Base):
@@ -468,9 +472,9 @@ class PriorityAssessment(PK, Base):
     urgent_human_review: Mapped[bool] = mapped_column(Boolean, default=False)
     factors: Mapped[list[Any]] = mapped_column(JSONB)
     weights: Mapped[dict[str, Any]] = mapped_column(JSONB)
-    explanation: Mapped[str] = mapped_column(Text)
+    explanation: Mapped[str] = mapped_column(EncryptedText)
     overridden_by_id: Mapped[uuid.UUID | None] = fk("users.id", nullable=True)
-    override_reason: Mapped[str | None] = mapped_column(Text)
+    override_reason: Mapped[str | None] = mapped_column(EncryptedText)
 
 
 # --------------------------------------------------------------------------- legal
@@ -518,7 +522,7 @@ class LegalReferral(PK, Stamps, Base):
     referred_by_id: Mapped[uuid.UUID] = fk("users.id")
     current_lawyer_id: Mapped[uuid.UUID | None] = fk("users.id", nullable=True)
     share_identity: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
-    brief: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    brief: Mapped[dict[str, Any]] = mapped_column(EncryptedJSON, default=dict)
     acknowledged_at: Mapped[datetime | None] = mapped_column(TS)
     last_meaningful_action_at: Mapped[datetime | None] = mapped_column(TS)
     sla_days: Mapped[int] = mapped_column(Integer, default=7)
@@ -526,7 +530,7 @@ class LegalReferral(PK, Stamps, Base):
     overdue_since: Mapped[datetime | None] = mapped_column(TS)
     escalation_level: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
     closed_at: Mapped[datetime | None] = mapped_column(TS)
-    closure_note: Mapped[str | None] = mapped_column(Text)
+    closure_note: Mapped[str | None] = mapped_column(EncryptedText)
     case: Mapped[Case] = relationship(lazy="joined")
     current_lawyer: Mapped[User | None] = relationship(foreign_keys=[current_lawyer_id], lazy="joined")
     referred_by: Mapped[User] = relationship(foreign_keys=[referred_by_id], lazy="joined")
@@ -541,7 +545,7 @@ class LawyerAssignment(PK, Base):
     assigned_at: Mapped[datetime] = mapped_column(TS)
     acknowledged_at: Mapped[datetime | None] = mapped_column(TS)
     ended_at: Mapped[datetime | None] = mapped_column(TS)
-    end_reason: Mapped[str | None] = mapped_column(Text)
+    end_reason: Mapped[str | None] = mapped_column(EncryptedText)
     lawyer: Mapped[User] = relationship(foreign_keys=[lawyer_id], lazy="joined")
 
 
@@ -562,7 +566,7 @@ class LegalDraft(PK, Stamps, Base):
     created_by_id: Mapped[uuid.UUID | None] = fk("users.id", nullable=True)
     approved_by_id: Mapped[uuid.UUID | None] = fk("users.id", nullable=True)
     approved_at: Mapped[datetime | None] = mapped_column(TS)
-    approval_comment: Mapped[str | None] = mapped_column(Text)
+    approval_comment: Mapped[str | None] = mapped_column(EncryptedText)
     approved_by: Mapped[User | None] = relationship(foreign_keys=[approved_by_id], lazy="joined")
 
 
@@ -604,7 +608,7 @@ class LegalFollowup(PK, Stamps, Base):
     __tablename__ = "legal_followups"
     referral_id: Mapped[uuid.UUID] = fk("legal_referrals.id", ondelete="CASCADE")
     due_on: Mapped[date] = mapped_column(Date, index=True)
-    purpose: Mapped[str] = mapped_column(Text)
+    purpose: Mapped[str] = mapped_column(EncryptedText)
     completed_at: Mapped[datetime | None] = mapped_column(TS)
     created_by_id: Mapped[uuid.UUID] = fk("users.id")
 
@@ -618,14 +622,14 @@ class EscalationRecord(PK, Stamps, Base):
     assignment_id: Mapped[uuid.UUID | None] = fk("lawyer_assignments.id", nullable=True)
     level: Mapped[int] = mapped_column(Integer)
     raised_at: Mapped[datetime] = mapped_column(TS)
-    reason: Mapped[str] = mapped_column(Text)
+    reason: Mapped[str] = mapped_column(EncryptedText)
     recommendations: Mapped[list[Any]] = mapped_column(JSONB)
     brief: Mapped[str] = mapped_column(EncryptedText)
     status: Mapped[e.EscalationStatus] = enum_col(e.EscalationStatus, default=e.EscalationStatus.RECOMMENDED)
     chosen_pathway: Mapped[str | None] = mapped_column(String(60))
     decided_by_id: Mapped[uuid.UUID | None] = fk("users.id", nullable=True)
     decided_at: Mapped[datetime | None] = mapped_column(TS)
-    decision_note: Mapped[str | None] = mapped_column(Text)
+    decision_note: Mapped[str | None] = mapped_column(EncryptedText)
     decided_by: Mapped[User | None] = relationship(lazy="joined")
 
 
@@ -649,7 +653,7 @@ class CourtFilingRecord(PK, Stamps, Base):
     proposed_by_id: Mapped[uuid.UUID] = fk("users.id")
     approved_by_id: Mapped[uuid.UUID | None] = fk("users.id", nullable=True)
     approved_at: Mapped[datetime | None] = mapped_column(TS)
-    approval_comment: Mapped[str | None] = mapped_column(Text)
+    approval_comment: Mapped[str | None] = mapped_column(EncryptedText)
     confirmed_by_id: Mapped[uuid.UUID | None] = fk("users.id", nullable=True)
     confirmed_at: Mapped[datetime | None] = mapped_column(TS)
     filed_on: Mapped[date | None] = mapped_column(Date)
@@ -669,13 +673,13 @@ class HumanReview(PK, Stamps, Base):
     review_type: Mapped[e.ReviewType] = enum_col(e.ReviewType)
     status: Mapped[e.ReviewStatus] = enum_col(e.ReviewStatus, default=e.ReviewStatus.PENDING)
     title: Mapped[str] = mapped_column(String(250))
-    reason: Mapped[str] = mapped_column(Text)
+    reason: Mapped[str] = mapped_column(EncryptedText)
     requested_by: Mapped[str] = mapped_column(String(80))
-    context: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    context: Mapped[dict[str, Any]] = mapped_column(EncryptedJSON, default=dict)
     workflow_run_id: Mapped[uuid.UUID | None] = fk("workflow_runs.id", nullable=True, ondelete="SET NULL")
     decided_by_id: Mapped[uuid.UUID | None] = fk("users.id", nullable=True)
     decided_at: Mapped[datetime | None] = mapped_column(TS)
-    comment: Mapped[str | None] = mapped_column(Text)
+    comment: Mapped[str | None] = mapped_column(EncryptedText)
     decided_by: Mapped[User | None] = relationship(lazy="joined")
     case: Mapped[Case] = relationship(lazy="joined")
 
@@ -700,7 +704,7 @@ class RehabilitationTask(PK, Stamps, Base):
     status: Mapped[e.TaskStatus] = enum_col(e.TaskStatus, default=e.TaskStatus.NOT_STARTED)
     due_on: Mapped[date | None] = mapped_column(Date)
     assigned_to_id: Mapped[uuid.UUID | None] = fk("users.id", nullable=True)
-    outcome_note: Mapped[str | None] = mapped_column(Text)
+    outcome_note: Mapped[str | None] = mapped_column(EncryptedText)
     completed_at: Mapped[datetime | None] = mapped_column(TS)
     entry_id: Mapped[uuid.UUID | None] = fk("directory_entries.id", nullable=True)
     entry: Mapped[DirectoryEntry | None] = relationship(lazy="joined")
@@ -735,7 +739,7 @@ class LawyerApplication(PK, Stamps, Base):
     status: Mapped[e.ApplicationStatus] = enum_col(e.ApplicationStatus, default=e.ApplicationStatus.DRAFT, index=True)
     email: Mapped[str | None] = mapped_column(String(200), index=True)
     password_hash: Mapped[str | None] = mapped_column(String(300))
-    full_name: Mapped[str | None] = mapped_column(String(160))
+    full_name: Mapped[str | None] = mapped_column(EncryptedText)
     district: Mapped[str | None] = mapped_column(String(80))
     districts_served: Mapped[list[Any]] = mapped_column(JSONB, default=list)
     practice_areas: Mapped[list[Any]] = mapped_column(JSONB, default=list)
@@ -748,9 +752,10 @@ class LawyerApplication(PK, Stamps, Base):
     submitted_at: Mapped[datetime | None] = mapped_column(TS)
     decided_at: Mapped[datetime | None] = mapped_column(TS)
     decided_by_id: Mapped[uuid.UUID | None] = fk("users.id", nullable=True)
-    decision_note: Mapped[str | None] = mapped_column(Text)
+    decision_note: Mapped[str | None] = mapped_column(EncryptedText)
     user_id: Mapped[uuid.UUID | None] = fk("users.id", nullable=True)
     is_synthetic: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    visitor_key: Mapped[str | None] = mapped_column(String(64), index=True)  # which browser on the public link entered this (a one-way fingerprint)
     decided_by: Mapped[User | None] = relationship(foreign_keys=[decided_by_id], lazy="joined")
     files: Mapped[list[LawyerApplicationFile]] = relationship(back_populates="application", cascade="all, delete-orphan", order_by="LawyerApplicationFile.created_at")
 
@@ -799,6 +804,8 @@ class DirectoryEntry(PK, Stamps, SoftDelete, Base):
     is_synthetic: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     seed_key: Mapped[str | None] = mapped_column(String(80), unique=True)
     added_by_id: Mapped[uuid.UUID | None] = fk("users.id", nullable=True)
+    visitor_key: Mapped[str | None] = mapped_column(String(64), index=True)  # which browser on the public link entered this (a one-way fingerprint)
+    copy_of: Mapped[uuid.UUID | None] = fk("directory_entries.id", nullable=True, ondelete="CASCADE")  # a visitor's own changed copy of a shared entry
     contacts: Mapped[list[DirectoryContact]] = relationship(back_populates="entry", cascade="all, delete-orphan", order_by="DirectoryContact.at.desc()")
 
 
@@ -808,10 +815,11 @@ class DirectoryContact(PK, Base):
     entry_id: Mapped[uuid.UUID] = fk("directory_entries.id", ondelete="CASCADE")
     at: Mapped[datetime] = mapped_column(TS, server_default=func.clock_timestamp())
     channel: Mapped[e.ContactChannel] = enum_col(e.ContactChannel)
-    spoke_to: Mapped[str | None] = mapped_column(String(160))
-    outcome: Mapped[str] = mapped_column(Text)
+    spoke_to: Mapped[str | None] = mapped_column(EncryptedText)
+    outcome: Mapped[str] = mapped_column(EncryptedText)
     next_on: Mapped[date | None] = mapped_column(Date)
     by_id: Mapped[uuid.UUID] = fk("users.id")
+    visitor_key: Mapped[str | None] = mapped_column(String(64), index=True)  # which browser on the public link entered this (a one-way fingerprint)
     by: Mapped[User] = relationship(lazy="joined")
     entry: Mapped[DirectoryEntry] = relationship(back_populates="contacts")
 
@@ -821,11 +829,11 @@ class CaseRecord(PK, Stamps, Base):
     __tablename__ = "case_records"
     case_id: Mapped[uuid.UUID] = fk("cases.id", ondelete="CASCADE")
     kind: Mapped[e.RecordKind] = enum_col(e.RecordKind)
-    title: Mapped[str] = mapped_column(String(200))
+    title: Mapped[str] = mapped_column(EncryptedText)
     recorded_on: Mapped[date | None] = mapped_column(Date)
-    taken_by: Mapped[str | None] = mapped_column(String(160))
+    taken_by: Mapped[str | None] = mapped_column(EncryptedText)
     text: Mapped[str] = mapped_column(EncryptedText)
-    figures: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)  # topic -> value
+    figures: Mapped[dict[str, Any]] = mapped_column(EncryptedJSON, default=dict)  # topic -> value
     evidence_id: Mapped[uuid.UUID | None] = fk("evidence_documents.id", nullable=True)
     added_by_id: Mapped[uuid.UUID] = fk("users.id")
 
@@ -841,7 +849,7 @@ class CaseFollowUp(PK, Stamps, Base):
     assigned_to_id: Mapped[uuid.UUID | None] = fk("users.id", nullable=True)
     entry_id: Mapped[uuid.UUID | None] = fk("directory_entries.id", nullable=True)
     task_id: Mapped[uuid.UUID | None] = fk("rehabilitation_tasks.id", nullable=True, ondelete="SET NULL")
-    outcome: Mapped[str | None] = mapped_column(Text)
+    outcome: Mapped[str | None] = mapped_column(EncryptedText)
     done_at: Mapped[datetime | None] = mapped_column(TS)
     done_by_id: Mapped[uuid.UUID | None] = fk("users.id", nullable=True)
     created_by_id: Mapped[uuid.UUID | None] = fk("users.id", nullable=True)  # empty = planned by the software
@@ -886,7 +894,7 @@ class AgentMessage(PK, Base):
     case_id: Mapped[uuid.UUID | None] = fk("cases.id", ondelete="CASCADE", nullable=True)
     from_agent: Mapped[str] = mapped_column(String(40))
     to_agent: Mapped[str] = mapped_column(String(40))
-    content: Mapped[str] = mapped_column(Text)
+    content: Mapped[str] = mapped_column(EncryptedText)
     at: Mapped[datetime] = mapped_column(TS, server_default=func.clock_timestamp())
 
 
@@ -916,6 +924,7 @@ class AuditLog(Base):
     entity_type: Mapped[str | None] = mapped_column(String(60))
     entity_id: Mapped[str | None] = mapped_column(String(60))
     case_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), index=True)
+    visitor_key: Mapped[str | None] = mapped_column(String(64), index=True)
     details: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     prev_hash: Mapped[str] = mapped_column(String(64))
     entry_hash: Mapped[str] = mapped_column(String(64))
@@ -938,6 +947,130 @@ class SystemSetting(Base):
     description: Mapped[str] = mapped_column(Text)
     updated_at: Mapped[datetime] = mapped_column(TS, server_default=func.now(), onupdate=func.now())
     updated_by_id: Mapped[uuid.UUID | None] = fk("users.id", nullable=True)
+
+
+# --------------------------------------------------------------------------- safety of threatened families, and protection against attacks
+
+
+class SafetyAlert(PK, Stamps, Base):
+    """A family says it is being threatened. It may come without a case. The software contacts nobody: people answer it."""
+    __tablename__ = "safety_alerts"
+    __table_args__ = (Index("ix_safety_alerts_open", "status", "respond_by"), CheckConstraint("status IN ('NEW','SEEN','ACTING','CLOSED')", name="status_valid"), CheckConstraint("status <> 'CLOSED' OR closed_by_id IS NOT NULL", name="closed_by_person"))
+    reference: Mapped[str] = mapped_column(String(24), unique=True)
+    case_id: Mapped[uuid.UUID | None] = fk("cases.id", nullable=True, ondelete="CASCADE")
+    origin: Mapped[str] = mapped_column(String(30), default="BUTTON")  # BUTTON | MISSED_CHECK_IN | STAFF
+    status: Mapped[str] = mapped_column(String(20), default="NEW")
+    danger_now: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    language: Mapped[e.Language] = enum_col(e.Language)
+    district: Mapped[str | None] = mapped_column(String(80))
+    threats: Mapped[list[Any]] = mapped_column(EncryptedJSON, default=list)
+    words: Mapped[str | None] = mapped_column(EncryptedText)
+    who: Mapped[str | None] = mapped_column(EncryptedText)
+    place: Mapped[str | None] = mapped_column(EncryptedText)
+    phone: Mapped[str | None] = mapped_column(EncryptedText)
+    safe_contact: Mapped[str] = mapped_column(String(40), default="DO_NOT_CONTACT", server_default="DO_NOT_CONTACT")
+    safe_time: Mapped[str | None] = mapped_column(EncryptedText)
+    position: Mapped[dict[str, Any] | None] = mapped_column(EncryptedJSON)  # where the phone is, only if the person said yes: lat, lng, metres, at
+    voice_key: Mapped[str | None] = mapped_column(String(80))
+    voice_mime: Mapped[str | None] = mapped_column(String(80))
+    token_hash: Mapped[str | None] = mapped_column(String(64), index=True)  # lets the page that sent the alert add the recording and a newer position
+    respond_by: Mapped[datetime] = mapped_column(TS)
+    overdue_told: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    seen_at: Mapped[datetime | None] = mapped_column(TS)
+    seen_by_id: Mapped[uuid.UUID | None] = fk("users.id", nullable=True)
+    closed_at: Mapped[datetime | None] = mapped_column(TS)
+    closed_by_id: Mapped[uuid.UUID | None] = fk("users.id", nullable=True)
+    is_synthetic: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    visitor_key: Mapped[str | None] = mapped_column(String(64), index=True)  # which browser on the public link entered this (a one-way fingerprint)
+    case: Mapped[Case | None] = relationship(lazy="joined")
+    seen_by: Mapped[User | None] = relationship(foreign_keys=[seen_by_id], lazy="joined")
+    steps: Mapped[list[SafetyStep]] = relationship(back_populates="alert", cascade="all, delete-orphan", order_by="SafetyStep.at")
+
+
+class SafetyStep(PK, Base):
+    """What a person did about an alert. Never changed afterwards."""
+    __tablename__ = "safety_steps"
+    alert_id: Mapped[uuid.UUID] = fk("safety_alerts.id", ondelete="CASCADE")
+    at: Mapped[datetime] = mapped_column(TS, server_default=func.clock_timestamp())
+    code: Mapped[str] = mapped_column(String(40))
+    note: Mapped[str | None] = mapped_column(EncryptedText)
+    by_id: Mapped[uuid.UUID | None] = fk("users.id", nullable=True)
+    by: Mapped[User | None] = relationship(lazy="joined")
+    alert: Mapped[SafetyAlert] = relationship(back_populates="steps")
+
+
+class SafetyCheckIn(PK, Stamps, Base):
+    """The family presses "I am safe" before a time they choose. If they do not, the team is told."""
+    __tablename__ = "safety_check_ins"
+    case_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("cases.id", ondelete="CASCADE"), unique=True)
+    every_hours: Mapped[int] = mapped_column(Integer)
+    next_due: Mapped[datetime] = mapped_column(TS, index=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    last_ok_at: Mapped[datetime | None] = mapped_column(TS)
+    case: Mapped[Case] = relationship(lazy="joined")
+
+
+class VigilanceCommittee(PK, Stamps, Base):
+    """What a person found out about the District Vigilance Committee of one district. Nothing is assumed: a district without a row is "not checked yet"."""
+    __tablename__ = "vigilance_committees"
+    __table_args__ = (CheckConstraint("standing IN ('UNKNOWN','ACTIVE','NOT_ACTIVE')", name="standing_valid"),)
+    district: Mapped[str] = mapped_column(String(80), index=True)
+    standing: Mapped[str] = mapped_column(String(20), default="UNKNOWN")
+    complaint_cell: Mapped[str] = mapped_column(String(10), default="UNKNOWN")  # YES | NO | UNKNOWN
+    ngo_seat: Mapped[str] = mapped_column(String(10), default="UNKNOWN")
+    contact: Mapped[str | None] = mapped_column(EncryptedText)
+    next_meeting: Mapped[date | None] = mapped_column(Date)
+    note: Mapped[str | None] = mapped_column(EncryptedText)
+    checked_on: Mapped[date | None] = mapped_column(Date)
+    checked_by_id: Mapped[uuid.UUID | None] = fk("users.id", nullable=True)
+    visitor_key: Mapped[str | None] = mapped_column(String(64), index=True)
+    checked_by: Mapped[User | None] = relationship(lazy="joined")
+
+
+class GovernmentLetter(PK, Stamps, Base):
+    """A person sent a case to a government office. The software sends nothing: it remembers the date, the number and the reply."""
+    __tablename__ = "government_letters"
+    __table_args__ = (Index("ix_government_letters_open", "status", "remind_on"), CheckConstraint("worker_agreed", name="only_if_the_worker_agreed"), CheckConstraint("status <> 'REPLIED' OR replied_on IS NOT NULL", name="reply_has_a_date"))
+    case_id: Mapped[uuid.UUID] = fk("cases.id", ondelete="CASCADE")
+    office: Mapped[str] = mapped_column(String(40))
+    office_name: Mapped[str] = mapped_column(String(200))
+    district: Mapped[str | None] = mapped_column(String(80))
+    sent_on: Mapped[date] = mapped_column(Date)
+    number: Mapped[str | None] = mapped_column(String(120))
+    worker_agreed: Mapped[bool] = mapped_column(Boolean)
+    remind_on: Mapped[date] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(20), default="WAITING")  # WAITING | REPLIED | CLOSED
+    replied_on: Mapped[date | None] = mapped_column(Date)
+    reply: Mapped[str | None] = mapped_column(EncryptedText)
+    note: Mapped[str | None] = mapped_column(EncryptedText)
+    sent_by_id: Mapped[uuid.UUID] = fk("users.id")
+    case: Mapped[Case] = relationship(lazy="joined")
+    sent_by: Mapped[User] = relationship(lazy="joined")
+
+
+class SecurityEvent(Base):
+    """Signs of an attack. The address is kept only as a keyed fingerprint."""
+    __tablename__ = "security_events"
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    at: Mapped[datetime] = mapped_column(TS, server_default=func.clock_timestamp(), index=True)
+    kind: Mapped[str] = mapped_column(String(40))
+    source: Mapped[str] = mapped_column(String(64), index=True)
+    points: Mapped[int] = mapped_column(Integer, default=1)
+
+
+class BlockedSource(Base):
+    __tablename__ = "blocked_sources"
+    source: Mapped[str] = mapped_column(String(64), primary_key=True)
+    until: Mapped[datetime] = mapped_column(TS, index=True)
+    since: Mapped[datetime] = mapped_column(TS, server_default=func.now())
+
+
+class RateHit(Base):
+    """Counts shared by every copy of the program, so that an attacker cannot start again on another copy."""
+    __tablename__ = "rate_hits"
+    key: Mapped[str] = mapped_column(String(160), primary_key=True)
+    window: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    hits: Mapped[int] = mapped_column(Integer, default=0)
 
 
 # Every enum column gets a database CHECK, so invalid statuses cannot be written even by direct SQL.

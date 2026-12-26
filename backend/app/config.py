@@ -42,7 +42,14 @@ class Settings(BaseSettings):
 
     # Set only by share_online_windows.bat, for as long as its window is open.
     share_host: str = ""  # the one public address that may also open the demonstration
+    files_in_db: bool = False  # Vercel keeps no files of its own, so the encrypted files go into the database there
+    voice_in_browser: bool = False  # Vercel only: the speech models do not fit there, so the visitor's browser turns speech into text
     site_dir: Path | None = None  # the finished website, served by this backend itself
+
+    # Protection of the public link.
+    behind_proxy: bool = False  # true only on Vercel, which itself writes the visitor's address into a header
+    owner_email: str = ""  # the owner's own account is made from these two at the start; they come from KEEP_PRIVATE.json
+    owner_password: str = ""
 
     monitoring_interval_minutes: int = 30  # 0 disables the background monitor
 

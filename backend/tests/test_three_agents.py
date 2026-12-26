@@ -385,7 +385,7 @@ def test_other_websites_cannot_write_through_an_open_dashboard(opened):
 
 
 def test_real_accounts_can_never_be_used_without_a_password(opened, db):
-    u = db.scalar(select(User).where(User.email == "caseworker@azadledger.example"))
+    u = db.scalar(select(User).where(User.email == "caseworker@azad-ledger.local"))
     u.is_synthetic = False
     db.commit()
     try:

@@ -5,7 +5,7 @@ import { api } from "../lib/api";
 import { useMe } from "../Staff";
 import { Badge, Button, problem, Section } from "./kit";
 
-interface State { voice: boolean; voice_best: boolean; translate: boolean; running: boolean; what: string | null; done_mb: number; total_mb: number; sizes: { voice: number; translate: number }; error: string | null }
+interface State { in_browser?: boolean; voice: boolean; voice_best: boolean; translate: boolean; running: boolean; what: string | null; done_mb: number; total_mb: number; sizes: { voice: number; translate: number }; error: string | null }
 
 /** Fetches the models for voice to text and for English translation, with progress. No command line needed. */
 export function VoiceModel() {
@@ -16,6 +16,7 @@ export function VoiceModel() {
   const running = v?.running;
   useEffect(() => { if (running === false) void cache.invalidateQueries({ predicate: (x) => x.queryKey[0] !== "voice-model" }); }, [running, cache]);
   if (!v) return null;
+  if (v.in_browser) return <Section title="Voice to text and translation" note="This is the public website. The large speech and translation models run only on the computer with the full app."><p className="max-w-[70ch] border-y border-line py-3"><strong>Voice to text is on</strong> for Urdu and English, in Google Chrome. The browser sends the sound to Google, which sends the words back. Translation into English is off here.</p></Section>;
   const pct = Math.min(100, Math.round((v.done_mb / Math.max(1, v.total_mb)) * 100));
   const get = (what: string) => void api.post(`/voice-model?what=${what}`).then(() => cache.invalidateQueries({ queryKey: ["voice-model"] })).catch(problem);
   const left = v.sizes.voice + v.sizes.translate;

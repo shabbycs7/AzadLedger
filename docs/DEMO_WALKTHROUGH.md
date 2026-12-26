@@ -55,7 +55,7 @@ Now choose **View as: Legal coordinator**. Two cases are past the 7-day target. 
 
 Open the **Admin dashboard**.
 
-- **Lawyers who applied.** Open Farah Demo. The licence photo is beside the form, with a hint whether the number was found on it. **Approve** opens only after all five checks and a note about the bar council.
+- **Lawyers who applied.** Open Farah Khaskheli. The licence photo is beside the form, with a hint whether the number was found on it. **Approve** opens only after all five checks and a note about the bar council.
 - Open http://localhost:5173/lawyers and apply yourself with invented details. Use **Speak** on any box. Then approve your own application as administrator, and the new lawyer appears under **View as**.
 - **NGOs and shelters.** Choose a district on the left. Every entry shows its phone number and the page it was read on. Press an email address, or **Prepare a letter**, and choose **Open in Gmail**. The letter is ready in a new message. Then try **Record a call or visit**. Then add an organisation of your own with its exact place.
 - **Jobs and services** works the same way. A job can be added only when you confirm that it has no advance.

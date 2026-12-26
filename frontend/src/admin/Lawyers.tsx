@@ -24,7 +24,7 @@ export function Applications() {
       <div className="mb-4 flex flex-wrap items-center gap-1" role="group" aria-label="Show">{Object.entries(STATE).map(([k, [l]]) => <button key={k} type="button" aria-pressed={show === k} onClick={() => setShow(k)} className={clsx("rounded px-3 py-1.5 font-medium", show === k ? "bg-indigo-900 text-white" : "bg-mist hover:bg-indigo-100")}>{l} <span className="num">{q.data.items.filter((x) => x.status === k).length}</span></button>)}<a href="/lawyers" target="_blank" rel="noreferrer" className="ms-auto text-indigo-700 underline">Open the page where lawyers apply</a></div>
       {!rows.length ? <Empty>{show === "SUBMITTED" ? "Nobody is waiting. Send lawyers the address of the page where they apply." : "None."}</Empty> : <ul className="grid gap-2">{rows.map((x) => (
         <li key={x.id}><Link to={`/admin/applications/${x.id}`} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border-2 border-line px-4 py-3 hover:border-indigo-600 hover:bg-indigo-50">
-          <span><span className="block text-[18px] font-semibold">{x.name ?? "No name"} {x.is_example && <Badge tone="warn">Invented example</Badge>}</span><span className="text-soft">{x.district}, {x.years ?? "?"} years in practice. {x.areas.join(", ")}.</span></span>
+          <span><span className="block text-[18px] font-semibold">{x.name ?? "No name"}</span><span className="text-soft">{x.district}, {x.years ?? "?"} years in practice. {x.areas.join(", ")}.</span></span>
           <span className="text-end text-soft"><span className="num block font-medium text-ink">{x.reference}</span>{x.decided_at ? `Decided ${ago(x.decided_at)}` : x.submitted_at && `Sent ${ago(x.submitted_at)}`}, {x.files} file(s)</span>
         </Link></li>))}</ul>}
     </>
@@ -54,7 +54,7 @@ export function Application() {
   return (
     <>
       <Link to="/admin/applications" className="text-indigo-700 underline">All applications</Link>
-      <div className="mb-4 mt-1 flex flex-wrap items-center gap-2"><h1 className="text-[28px] font-semibold">{d.full_name}</h1><Badge tone={STATE[x.status]?.[1]}>{STATE[x.status]?.[0]}</Badge>{x.is_example && <Badge tone="warn">Invented example</Badge>}<span className="num text-soft">{x.reference}, sent {day(x.submitted_at)}</span></div>
+      <div className="mb-4 mt-1 flex flex-wrap items-center gap-2"><h1 className="text-[28px] font-semibold">{d.full_name}</h1><Badge tone={STATE[x.status]?.[1]}>{STATE[x.status]?.[0]}</Badge><span className="num text-soft">{x.reference}, sent {day(x.submitted_at)}</span></div>
       {x.decided_at && <Notice><strong>{STATE[x.status][0]}</strong> by {x.decided_by} on {day(x.decided_at)}. {x.note}{x.checks.council_note && <span className="block">Bar council check: {x.checks.council_note}</span>}</Notice>}
       <div className="grid gap-8 xl:grid-cols-[1.2fr_1fr]">
         <div>

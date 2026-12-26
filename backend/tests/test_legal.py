@@ -190,7 +190,7 @@ def test_reassignment_moves_access_and_restarts_the_clock(client, referred, staf
     db.commit()
     assert get(client, staff, r["referral"])["days_without_action"] == 9
     scan(db, now() + timedelta(days=7, hours=1))
-    lid = r["lawyers"]["Adv. Bilal Demo"]
+    lid = r["lawyers"]["Adv. Bilal Achakzai"]
     assert client.post(f"/api/legal/referrals/{r['referral']}/assign", json={"lawyer_id": lid, "reason": "No reply"}, headers=staff("lawyer1")).status_code == 403
     assert client.post(f"/api/legal/referrals/{r['referral']}/assign", json={"lawyer_id": lid, "reason": "No reply in 7 days"}, headers=staff("coordinator")).status_code == 200
     assert client.get(f"/api/legal/referrals/{r['referral']}", headers=staff("lawyer1")).status_code == 404
@@ -236,7 +236,7 @@ def test_external_submission_needs_draft_consent_and_second_person(client, refer
     assert client.post(f"/api/legal/filings/{fid}/confirm", json=conf, headers=staff("lawyer1")).status_code == 200
     d = get(client, staff, ref)
     f = d["filings"][0]
-    assert d["status"] == "SUBMITTED_TO_COMPETENT_AUTHORITY" and f["approved_by"]["name"] == "Laila Demo" and f["approved_at"] and f["confirmed_by"]["name"] == "Adv. Nadia Demo"
+    assert d["status"] == "SUBMITTED_TO_COMPETENT_AUTHORITY" and f["approved_by"]["name"] == "Laila Qazi" and f["approved_at"] and f["confirmed_by"]["name"] == "Adv. Nadia Mirbahar"
 
 
 def test_worker_refusal_stops_the_submission(client, referred, staff):

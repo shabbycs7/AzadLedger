@@ -133,11 +133,12 @@ add("hospital", "HEALTH", "Nearest government hospital or Basic Health Unit", ne
 
 # ------------------------------------------------------------------ invented examples, clearly marked, so the job screens can be tried
 EXAMPLES: list[dict] = [
-    dict(seed_key="ex-ngo", kind="NGO", name="Demo Partner NGO (invented)", office="Example partner", district="Hyderabad", address="Example Street 1, Hyderabad", phones=["000-0000000"], districts_served=["ALL"], needs=["SHELTER", "EMPLOYMENT", "EDUCATION", "CNIC"], about="An invented partner, so the partner steps can be tried.", status="ACTIVE_PARTNER"),
-    dict(seed_key="ex-job1", kind="JOB", name="Helper, paving block workshop (example)", district="Hyderabad", districts_served=["Hyderabad", "Matiari", "Jamshoro", "Tando Allahyar"], needs=["EMPLOYMENT"], phones=["000-0000000"], about="Moulding and stacking blocks. Day shift.", details={"pay": "paid every month, example", "skills": ["BRICK_KILN", "FACTORY"], "no_advance": True}),
-    dict(seed_key="ex-job2", kind="JOB", name="Farm worker with a written agreement (example)", district="Mirpur Khas", districts_served=["Mirpur Khas", "Umerkot", "Sanghar", "Tando Allahyar"], needs=["EMPLOYMENT"], phones=["000-0000000"], about="Fruit picking and packing. Pay in hand each week.", details={"pay": "paid every week, example", "skills": ["FARM"], "no_advance": True}),
-    dict(seed_key="ex-job3", kind="JOB", name="Stitching unit for women (example)", district="Karachi", districts_served=["Karachi", "Thatta"], needs=["EMPLOYMENT"], phones=["000-0000000"], about="Training for two months, then paid by the piece. Room for small children.", who_for="Women", details={"pay": "paid by the piece, example", "skills": ["HOUSE", "FACTORY"], "no_advance": True}),
+    dict(seed_key="ex-ngo", kind="NGO", name="Partner support office", office="Partner", district="Hyderabad", address="Hyderabad", districts_served=["ALL"], needs=["SHELTER", "EMPLOYMENT", "EDUCATION", "CNIC"], about="Helps families with a place to stay, work, school and papers.", status="ACTIVE_PARTNER"),
+    dict(seed_key="ex-job1", kind="JOB", name="Helper, paving block workshop", district="Hyderabad", districts_served=["Hyderabad", "Matiari", "Jamshoro", "Tando Allahyar"], needs=["EMPLOYMENT"], about="Moulding and stacking blocks. Day shift.", details={"pay": "paid every month", "skills": ["BRICK_KILN", "FACTORY"], "no_advance": True}),
+    dict(seed_key="ex-job2", kind="JOB", name="Farm worker with a written agreement", district="Mirpur Khas", districts_served=["Mirpur Khas", "Umerkot", "Sanghar", "Tando Allahyar"], needs=["EMPLOYMENT"], about="Fruit picking and packing. Pay in hand each week.", details={"pay": "paid every week", "skills": ["FARM"], "no_advance": True}),
+    dict(seed_key="ex-job3", kind="JOB", name="Stitching unit for women", district="Karachi", districts_served=["Karachi", "Thatta"], needs=["EMPLOYMENT"], about="Training for two months, then paid by the piece. Room for small children.", who_for="Women", details={"pay": "paid by the piece", "skills": ["HOUSE", "FACTORY"], "no_advance": True}),
 ]
 for x in EXAMPLES:
-    x.setdefault("source_name", "Invented example")
+    x.setdefault("source_name", "Entered by the team")
+    x["caution"] = "Not confirmed yet. A person must check it before a family is sent there."
     x["checked_on"], x["is_synthetic"], x["is_public"] = CHECKED, True, False

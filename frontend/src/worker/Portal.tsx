@@ -8,6 +8,7 @@ import { type Key, LANGS, NEEDS, needLabel, RIGHTS, translate } from "./i18n";
 import NewCase from "./NewCase";
 import { VoiceCtx } from "../ui/Voice";
 import { HelpNear, ReadPaper } from "./Tools";
+import { CheckIn, DangerLink, Safety } from "./Safety";
 import { Bar, BIG, Ctx, Err, Listen, message, Primary, useT } from "./shared";
 
 const HELP: Record<string, LucideIcon> = { LEGAL: Scale, CNIC: IdCard, BIRTH_CERTIFICATE: FileText, HEALTHCARE: HeartPulse, EDUCATION: BookOpen, SHELTER: BedDouble, FINANCIAL: Banknote, EMPLOYMENT: Briefcase };
@@ -15,13 +16,18 @@ const guess = (): Lang => (["ur", "sd", "ps"] as const).find((l) => navigator.la
 
 export default function Portal() {
   const [lang, setLangState] = useState<Lang>(() => (tab.get("lang") as Lang) || guess());
+  const [say, setSay] = useState<Lang>(() => (tab.get("say") as Lang) || lang);
   const setLang = useCallback((l: Lang) => {
     tab.set("lang", l);
     setLangState(l);
+    tab.set("say", l);
+    setSay(l);
   }, []);
   const value = useMemo(() => ({ lang, setLang, t: translate(lang) }), [lang, setLang]);
   // every box in the portal takes speech in the language of the screen; NewCase adds its own token
-  const voice = useMemo(() => { const t = translate(lang); return { lang, setLang, token: () => tab.get("intake") || null, text: { speak: t("speak"), stop: t("stopShort"), wait: t("waitShort"), off: t("voiceOff"), noMic: t("noMic") } }; }, [lang, setLang]);
+  // The spoken language can be chosen apart from the screen: many people read the English screen and speak Urdu.
+  const speakIn = useCallback((l: Lang) => { tab.set("say", l); setSay(l); }, []);
+  const voice = useMemo(() => { const t = translate(lang); return { lang: say, setLang: speakIn, token: () => tab.get("intake") || null, text: { speak: t("speak"), stop: t("stopShort"), wait: t("waitShort"), off: t("voiceOff"), noMic: t("noMic"), onlyTwo: t("voiceOnlyTwo"), chrome: t("voiceChrome"), again: t("voiceNone") } }; }, [lang, say, speakIn]);
   useEffect(() => {
     if (lang === "ur") void import("@fontsource/noto-nastaliq-urdu/arabic-400.css");
     if (lang === "sd" || lang === "ps") void import("@fontsource/noto-naskh-arabic/arabic-400.css");
@@ -41,6 +47,7 @@ export default function Portal() {
           <Route path="track" element={<Track />} />
           <Route path="rights" element={<Rights />} />
           <Route path="help" element={<HelpNear />} />
+          <Route path="safety" element={<Safety />} />
           <Route path="read" element={<ReadPaper />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
@@ -59,6 +66,9 @@ function Welcome() {
     <>
       <Bar>
         <div className="mx-auto max-w-2xl px-4 pb-8 pt-3">
+          <section className="mb-4" aria-label={t("forStaff")}>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{([["/ops", "ngoDash", UsersRound], ["/legal", "legalDash", ScrollText], ["/admin", "adminDash", ShieldCheck], ["/lawyers", "lawyerJoin", UserPlus]] as const).map(([to, k, Icon]) => <Link key={to} to={to} className="flex items-center justify-center gap-1.5 rounded-lg border border-white/30 bg-white/10 px-2.5 py-2 text-center text-[15px] font-semibold text-white hover:bg-white/20"><Icon size={18} aria-hidden className="shrink-0" /><span>{t(k)}</span></Link>)}</div>
+          </section>
           <div className="mb-7 grid grid-cols-4 gap-2" role="group" aria-label="Language">
             {LANGS.map((l) => (
               <button key={l.code} type="button" lang={l.code} aria-pressed={lang === l.code} onClick={() => setLang(l.code)} className={clsx(`lang-${l.code}`, "rounded-md border-2 py-1.5 text-[18px]", lang === l.code ? "border-white bg-white font-semibold text-indigo-900" : "border-white/40 hover:border-white")}>{l.name}</button>
@@ -67,6 +77,7 @@ function Welcome() {
           <h1 className={clsx("text-balance font-semibold", lang === "ur" ? "text-[30px]" : "text-[36px] leading-tight")}>{t("tagline")}</h1>
           <p className="mt-2 text-[19px] text-indigo-100">{t("intro")}</p>
           <Link to="/new" className="mt-5 flex items-center justify-center gap-3 rounded-xl bg-white px-4 py-5 text-indigo-900 hover:bg-indigo-100"><FilePlus2 size={38} aria-hidden className="shrink-0 text-madder-700" /><span><span className="block text-[25px] font-semibold leading-snug">{t("start")}</span><span className="block text-[17px] leading-snug text-soft">{t("startSub")}</span></span></Link>
+          <DangerLink />
         </div>
       </Bar>
       <main className="mx-auto max-w-2xl px-4 py-6">
@@ -82,10 +93,6 @@ function Welcome() {
           ))}
         </ol>
         <p className="mt-6 text-[17px]">{t("whatNext")}</p>
-        <section className="mt-9 border-t border-line pt-4">
-          <h2 className="mb-2 text-[17px] font-semibold text-soft">{t("forStaff")}</h2>
-          <div className="grid grid-cols-2 gap-3">{([["/ops", "ngoDash", UsersRound], ["/legal", "legalDash", ScrollText], ["/admin", "adminDash", ShieldCheck], ["/lawyers", "lawyerJoin", UserPlus]] as const).map(([to, k, Icon]) => <Link key={to} to={to} className="flex items-center justify-center gap-2 rounded-lg bg-mist px-3 py-3 text-center text-[17px] font-semibold hover:bg-indigo-100"><Icon size={20} aria-hidden className="shrink-0 text-indigo-700" />{t(k)}</Link>)}</div>
-        </section>
       </main>
     </>
   );
@@ -93,7 +100,7 @@ function Welcome() {
 
 // ------------------------------------------------------------------ tracking
 
-interface Mine { reference: string; step: number; closed: boolean; submitted_at: string; legal: string | null; asked_for_lawyer: boolean; requested: string[]; consent_requests: { filing_id: string; recipient: string; procedure: string }[]; consents: Record<string, boolean>; support: { category: string; status: string }[]; next_check_in: string | null }
+interface Mine { reference: string; step: number; closed: boolean; submitted_at: string; legal: string | null; asked_for_lawyer: boolean; requested: string[]; check_in: { every_hours: number; next_due: string } | null; consent_requests: { filing_id: string; recipient: string; procedure: string }[]; consents: Record<string, boolean>; support: { category: string; status: string }[]; next_check_in: string | null }
 interface MyStory { language: Lang; lines: string[]; said: string | null; added: string | null; district: string | null }
 
 function Track() {
@@ -139,6 +146,7 @@ function Track() {
         <h1 className="mb-1 text-[26px] font-semibold">{t("progress")}</h1>
         <p className="mb-4 text-[17px] text-soft">{mine.next_check_in && !mine.closed && t("nextCheck", { d: mine.next_check_in.split("-").reverse().join("/") })}</p>
         <Err>{err}</Err>
+        {!mine.closed && <><DangerLink /><CheckIn token={token} now={mine.check_in} onChange={() => void load(token)} /></>}
         {mine.consent_requests.map((c) => (
           <section key={c.filing_id} className="mb-6 rounded-lg border-2 border-indigo-900 p-4">
             <p className="text-[19px] font-semibold">{t("sendAsk")}</p>

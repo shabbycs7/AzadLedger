@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
-import { BadgeCheck, Bot, Briefcase, Building2, History, type LucideIcon, Mic, Scale, Settings, Sun, UserPlus, Users } from "lucide-react";
+import { BadgeCheck, Bot, Briefcase, Building2, History, type LucideIcon, Mic, Scale, Settings, ShieldCheck, Sun, UserPlus, Users } from "lucide-react";
 import { Link, Navigate, NavLink, Route, Routes } from "react-router-dom";
 import { api } from "../lib/api";
 import { day } from "../lib/format";
@@ -9,11 +9,12 @@ import Directory from "../ui/Directory";
 import { Loading, Notice, Problem, Section } from "../ui/kit";
 import TopBar from "../ui/TopBar";
 import { VoiceModel } from "../ui/VoiceModel";
+import Protection from "./Protection";
 import { Application, Applications, Lawyers } from "./Lawyers";
 
 const LINKS: { to: string; end?: boolean; label: string; icon: LucideIcon }[] = [
   { to: "/admin", end: true, label: "Today", icon: Sun }, { to: "/admin/applications", label: "Lawyers who applied", icon: UserPlus }, { to: "/admin/lawyers", label: "Our lawyers", icon: Scale }, { to: "/admin/ngos", label: "NGOs and shelters", icon: Building2 }, { to: "/admin/services", label: "Jobs and services", icon: Briefcase },
-  { to: "/admin/users", label: "Staff accounts", icon: Users }, { to: "/admin/settings", label: "Settings and voice", icon: Settings }, { to: "/admin/agents", label: "What the agents did", icon: Bot }, { to: "/admin/audit", label: "History of changes", icon: History },
+  { to: "/admin/users", label: "Staff accounts", icon: Users }, { to: "/admin/protection", label: "Protection", icon: ShieldCheck }, { to: "/admin/settings", label: "Settings and voice", icon: Settings }, { to: "/admin/agents", label: "What the agents did", icon: Bot }, { to: "/admin/audit", label: "History of changes", icon: History },
 ];
 
 export default function Admin() {
@@ -31,6 +32,7 @@ export default function Admin() {
             <Route path="ngos" element={<Directory mode="orgs" manage />} />
             <Route path="services" element={<Directory mode="services" manage />} />
             <Route path="users" element={<UsersPage />} />
+            <Route path="protection" element={<Protection />} />
             <Route path="settings" element={<><VoiceModel /><SystemPage /></>} />
             <Route path="agents" element={<AgentsPage />} />
             <Route path="audit" element={<AuditPage />} />

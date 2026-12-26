@@ -7,3 +7,6 @@ node_modules/
 dist/
 backend/storage/
 *.log
+KEEP_PRIVATE.json
+NEW_OWNER_LOGIN.txt
+vercel/upload/

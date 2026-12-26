@@ -163,7 +163,7 @@ export function Recommendations({ c, base, save }: { c: CaseDetail; base: string
               {e.caution && <p className="text-haldi-800">{e.caution}</p>}
               <Reach e={e} /><Source e={e} />
             </div>
-            <div className="flex flex-col items-start gap-2 md:items-end">{e.is_example ? <Badge tone="warn">Invented example</Badge> : <StatusBadge s={e.status} />}
+            <div className="flex flex-col items-start gap-2 md:items-end">{e.is_example ? <Badge tone="warn">Not confirmed yet</Badge> : <StatusBadge s={e.status} />}
               {chosen.has(e.id) ? <Badge tone="good">In the plan</Badge> : can("rehab.write") && <FormDialog trigger={<Button small look="solid">Add to the plan</Button>} title={`Ask ${e.name} for help?`} note="This adds a task to call them. The app contacts nobody." submit="Add to the plan" onSubmit={async (f) => { await api.post(`${base}/recommendations/${e.id}`, { need: g.need, worker_agrees: f.get("yes") === "on", share_details: f.get("share") === "on", note: f.get("note"), days: Number(f.get("days")) }); await save(Promise.resolve(), "Added to the plan and to the follow-ups."); }}>
                 <label className="mb-2 flex gap-2"><input type="checkbox" name="yes" required className="mt-1" />The worker wants this and agrees that we ask</label><label className="mb-3 flex gap-2"><input type="checkbox" name="share" className="mt-1" />The worker also agrees that we give their name and place</label>
                 <Field label="Call within (days)">{(i) => <input id={i} name="days" type="number" min={0} max={60} defaultValue={2} className="field" />}</Field><Field label="Note for the caller">{(i) => <textarea id={i} name="note" className="field" rows={2} />}</Field></FormDialog>}

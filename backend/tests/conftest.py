@@ -15,7 +15,7 @@ from alembic.config import Config  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import select, text  # noqa: E402
 
-from app import seed  # noqa: E402
+from app import guard, seed  # noqa: E402
 from app.agents import orchestrator  # noqa: E402
 from app.config import BACKEND_DIR  # noqa: E402
 from app.db import SessionLocal, engine  # noqa: E402
@@ -46,9 +46,9 @@ def database():
 
 @pytest.fixture(autouse=True)
 def no_rate_limit():
-    limiter.enabled = False
+    limiter.enabled = guard.enabled = False
     yield
-    limiter.enabled = False
+    limiter.enabled = guard.enabled = False
 
 
 @pytest.fixture
@@ -71,7 +71,7 @@ def staff(client):
 
     def headers(login: str) -> dict:
         if login not in _tokens:
-            r = client.post("/api/auth/login", json={"email": f"{login}@azadledger.example", "password": seed.DEMO_PASSWORD}, headers={"X-Return-Token": "1"})
+            r = client.post("/api/auth/login", json={"email": f"{login}@azad-ledger.local", "password": seed.DEMO_PASSWORD}, headers={"X-Return-Token": "1"})
             assert r.status_code == 200, r.text
             _tokens[login] = r.json()["token"]
             client.cookies.clear()
@@ -154,7 +154,7 @@ def referred(client, complain, approve, staff):
         c = complain(**kw)
         approve(c["id"])
         me = {x["name"]: x["id"] for x in client.get("/api/legal/lawyers", headers=staff("supervisor")).json()}
-        lid = me["Adv. Nadia Demo" if lawyer == "lawyer1" else "Adv. Bilal Demo"]
+        lid = me["Adv. Nadia Mirbahar" if lawyer == "lawyer1" else "Adv. Bilal Achakzai"]
         r = client.post(f"/api/cases/{c['id']}/refer", json={"lawyer_id": lid, "note": "Please review"}, headers=staff("supervisor"))
         assert r.status_code == 200, r.text
         return {**c, "referral": r.json()["referral_id"], "lawyers": me}

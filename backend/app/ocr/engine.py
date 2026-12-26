@@ -3,6 +3,7 @@
 First the photo is turned the right way up and the page is made flat, as if it had been scanned. Then (see docs/OCR_EVALUATION.md for the measurements):
   * PaddleOCR PP-OCRv5 finds the lines and reads English words and Western digits
   * Tesseract's best models read printed Urdu, Sindhi and Pashto words (script_reader.py)
+  * CALText reads handwritten Urdu words (handwriting.py)
   * our own number reader reads numbers written in Urdu or Sindhi numerals, where PaddleOCR is unreliable
   * every number is read twice by different models. If the two disagree, the line is marked as doubtful
 """
@@ -18,7 +19,7 @@ import onnxruntime as ort
 from PIL import Image, ImageOps
 
 from ..config import get_settings
-from . import script_reader
+from . import handwriting, script_reader
 
 log = logging.getLogger("azad_ledger.ocr")
 ARABIC_LETTER = re.compile(r"[^\W\d_]")
@@ -27,7 +28,7 @@ EASTERN = re.compile(r"[٠-٩۰-۹]")
 TO_WESTERN = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٬،٫", "01234567890123456789,,.")
 SYMBOLS = ["", *"0123456789", *"۰۱۲۳۴۵۶۷۸۹", "/", "-", ",", ".", "#"]  # must match tools/number_reader/train.py
 SURE = 0.90
-NAME = "PaddleOCR, Tesseract and our number reader"
+NAME = "PaddleOCR, Tesseract, CALText and our number reader"
 
 
 @dataclass
@@ -56,6 +57,7 @@ class Reader:
         o = ort.SessionOptions()
         o.intra_op_num_threads = 0
         o.log_severity_level = 3
+        o.enable_cpu_mem_arena = False  # gives the memory back after every page; the online copy has only 2 GB
 
         def load(name: str) -> ort.InferenceSession:
             return ort.InferenceSession(str(d / name), o, providers=["CPUExecutionProvider"])
@@ -270,6 +272,32 @@ class Reader:
                 pieces[n].text, pieces[n].sure, pieces[n].ready = new, sure, True
         return None
 
+    @staticmethod
+    def looks_handwritten(gray: np.ndarray, sure: float, kept: list[np.ndarray], words_at: list[int]) -> bool:
+        """Nobody ticked "handwritten". If the reader of print is very unsure of the page, up to three lines are tried with the reader of handwriting."""
+        if sure >= 55:  # printed pages scored 60 and more, handwritten ones less than 46
+            return False
+        rows = sorted(_rows(kept, words_at), key=lambda r: -sum(float(np.ptp(kept[n][:, 0])) for n in r))[:3]
+        some = [handwriting.read_line(pic) for pic in handwriting.lines(gray, [[kept[n] for n in r] for r in rows])]
+        letters = sum(len(t) for t, _ in some)
+        return letters > 12 and sum(len(t) * c for t, c in some) / letters > 0.6
+
+    @staticmethod
+    def by_hand(gray: np.ndarray, pieces: list[Piece], words_at: list[int], kept: list[np.ndarray]) -> None:
+        """Pieces of writing that stand next to each other are read as one line. Figures stay with the number reader."""
+        rows = _rows(kept, words_at)
+        for row, pic in zip(rows, handwriting.lines(gray, [[kept[n] for n in r] for r in rows]), strict=True):
+            text, sure = handwriting.read_line(pic)
+            if not text:
+                for n in row:
+                    pieces[n].text = pieces[n].text.replace("؟", "")
+                continue
+            first = max(row, key=lambda n: pieces[n].x)
+            for n in row:
+                pieces[n].text = ""
+            p = pieces[first]
+            p.text, p.sure, p.ready, p.doubt = text, min(sure, 0.95), True, sure < 0.6 or bool(re.search(r"[0-9؟]", text))  # a figure inside a line of handwriting is always to be checked
+
     def page(self, img: np.ndarray, language: str, handwritten: bool) -> tuple[str, float | None, frozenset[int]]:
         img = self.upright(img, language if language != "en" else "ur")
         boxes = self.find(img)
@@ -283,6 +311,7 @@ class Reader:
         pieces: list[Piece] = []
         words_at: list[int] = []
         kept: list[np.ndarray] = []
+        hand = handwritten and handwriting.available(language)
         for q in boxes:
             crop = self.cut(img, q)
             text, sure = self.read(crop, main)
@@ -292,7 +321,12 @@ class Reader:
             digits = sum(ch.isdigit() for ch in plain)
             # Urdu numerals often come back from the word model as Latin letters: ۱۲۵۰۰ as "INW."
             foreign = language != "en" and not RTL.search(text) and len(text) <= 12
-            if digits and letters <= 1 or not text or foreign or (handwritten and sure < 0.8):
+            found = q  # as it was found; the wider box below is only for figures
+            long, short = sorted((float(np.linalg.norm(q[1] - q[0])), float(np.linalg.norm(q[3] - q[0]))), reverse=True)
+            line_of_words = hand and long > 4.5 * short and (not digits or 2 * digits < len(text.strip())) # too long for a figure
+            if line_of_words:
+                text = text if text and not is_number(text) else "؟"  # the reader of handwriting will read it
+            elif digits and letters <= 1 or not text or foreign or (handwritten and sure < 0.8):
                 q = self.widen(gray, q)
                 crop = self.cut(img, q)
                 num, num_sure = self.number(crop)
@@ -314,15 +348,28 @@ class Reader:
                         doubt = len(set(plain_of)) > 1 or sure < SURE
             if text and not is_number(text):
                 words_at.append(len(pieces))
+                q = found if hand else q
             if text:
                 pieces.append(Piece(float(q[:, 0].mean()), float(q[:, 1].mean()), float(np.ptp(q[:, 1])), text, sure, doubt))
                 kept.append(q)
-        if language != "en" and not handwritten and script_reader.available(language):
+        if hand and words_at:  # a flat scribble between the lines is not a figure
+            usual = float(np.median([short_side(kept[n]) for n in words_at]))
+            for n, p in enumerate(pieces):
+                if n not in words_at and short_side(kept[n]) < 0.3 * usual:
+                    p.text = ""
+        better = None
+        if language != "en" and script_reader.available(language) and (not handwritten or hand):
             better = self.words_again(img, gray, language, boxes, pieces, words_at, kept)
-            if better:
-                return better
+            if hand and better and (better[1] or 0) >= 75:
+                return better  # ticked as handwritten, but it is a clearly printed page
+        if handwriting.available(language) and words_at and (handwritten or self.looks_handwritten(gray, better[1] or 0 if better else 100 * float(np.mean([pieces[n].sure for n in words_at])), kept, words_at)):
+            better = None
+            self.by_hand(gray, pieces, words_at, kept)
+        if better:
+            return better
         if not pieces:
             return "", None, frozenset()
+        pieces = [p for p in pieces if p.text]
         lines = in_lines(pieces)
         rtl = language != "en" and sum(bool(RTL.search(p.text)) for p in pieces) >= sum(bool(re.search("[A-Za-z]", p.text)) for p in pieces)
         out, doubtful = [], set()
@@ -343,6 +390,29 @@ def in_lines(pieces: list[Piece]) -> list[list[Piece]]:
         else:
             lines.append([p])
     return lines
+
+
+def _rows(kept: list[np.ndarray], words_at: list[int]) -> list[list[int]]:
+    """The pieces with words, line by line. Something else between two pieces, such as a figure, or a wide gap (a table) keeps them apart."""
+    everything = in_lines([Piece(float(q[:, 0].mean()), float(q[:, 1].mean()), float(np.ptp(q[:, 1])), str(n), 1.0) for n, q in enumerate(kept)])
+    words, out = set(words_at), []
+    for line in everything:
+        now: list[int] = []
+        for n in (int(p.text) for p in sorted(line, key=lambda p: -p.x)):
+            gap = kept[now[-1]][:, 0].min() - kept[n][:, 0].max() if now else 0
+            if n not in words or gap > 2.2 * np.ptp(kept[n][:, 1]):
+                if now:
+                    out.append(now)
+                now = [n] if n in words else []
+            else:
+                now.append(n)
+        if now:
+            out.append(now)
+    return out
+
+
+def short_side(q: np.ndarray) -> float:
+    return min(float(np.linalg.norm(q[1] - q[0])), float(np.linalg.norm(q[3] - q[0])))
 
 
 def is_number(text: str) -> bool:

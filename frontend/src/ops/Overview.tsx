@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { ChevronDown, ChevronRight, ClipboardCheck, Clock, type LucideIcon, Scale, Siren } from "lucide-react";
+import { ChevronDown, ChevronRight, ClipboardCheck, Clock, type LucideIcon, Scale, ShieldAlert, Siren } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -9,6 +9,7 @@ import { api } from "../lib/api";
 import { ago, rs, words } from "../lib/format";
 import type { CaseRow, Review } from "../lib/types";
 import { useMe } from "../Staff";
+import { useSafetyCount } from "./Safety";
 import { Badge, Button, Empty, Loading, problem, Problem, Section } from "../ui/kit";
 
 interface Stats { total: number; open: number; pending_review: number; critical: number; high: number; awaiting_verification: number; need_legal: number; with_lawyers: number; overdue_followups: number; rehabilitation: number; reviews_pending: number; start_dates_unconfirmed: number; debt: { cases_with_records: number; cases_with_differences: number; total_difference: string }; claims: Record<string, number>; by_status: Record<string, number>; by_priority: Record<string, number>; by_district: Record<string, number>; by_work: Record<string, number>; by_month: { month: string; count: number }[] }
@@ -51,6 +52,7 @@ export default function Overview() {
   const s = useQuery({ queryKey: ["stats"], queryFn: () => api.get<Stats>("/stats") });
   const rev = useQuery({ queryKey: ["reviews", "PENDING"], queryFn: () => api.get<Review[]>("/reviews") });
   const top = useQuery({ queryKey: ["cases", "top"], queryFn: () => api.get<{ items: CaseRow[] }>("/cases?sort=priority&size=6") });
+  const safety = useSafetyCount();
   const [days, setDays] = useState(0);
   const [busy, setBusy] = useState(false);
   if (s.isLoading) return <Loading />;
@@ -88,6 +90,7 @@ export default function Overview() {
     <>
       <h1 className="text-[28px] font-semibold leading-tight">Today</h1>
       <p className="mb-5 text-[16px] text-soft">{d.open} open {d.open === 1 ? "case" : "cases"}. Start with what is at the top.</p>
+      {Boolean(safety.data?.new) && <Link to="/ops/safety" className="mb-4 flex items-center gap-3 rounded-xl bg-madder-700 px-4 py-3.5 text-white hover:bg-madder-800"><ShieldAlert size={30} aria-hidden className="shrink-0" /><span><span className="block text-[19px] font-semibold">{safety.data!.new === 1 ? "A family says it is being threatened" : `${safety.data!.new} families say they are being threatened`}</span><span className="block">Open Family safety and take responsibility now.</span></span></Link>}
       <div className="mb-8 grid grid-cols-2 gap-3 xl:grid-cols-4">
         {tiles.map((x) => (
           <Link key={x.title} to={x.to} className={clsx("rounded-xl border-2 p-4", x.n && x.hot ? "border-madder-700 bg-madder-50 hover:bg-madder-100" : x.n ? "border-indigo-900 hover:bg-indigo-50" : "border-line text-soft hover:bg-mist")}>

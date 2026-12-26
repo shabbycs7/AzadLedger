@@ -12,7 +12,7 @@ from ..models import Case, CaseStatusHistory, ConsentRecord, Notification, Permi
 
 DEFAULT_SETTINGS: dict[str, tuple[dict[str, Any], str]] = {
     "priority_weights": ({"safety": 25, "duration": 20, "vulnerability": 20, "severity": 15, "debt": 10, "intervention": 10},
-                         "Provisional demonstration weights, not validated measures. They must add up to 100."),
+                         "Provisional weights, not validated measures. They must add up to 100."),
     "lawyer_followup": ({"sla_days": 7, "reminder_day": 4, "second_level_days": 3},
                         "Internal service targets for lawyer follow-up. These are not legal deadlines."),
     "retention": ({"review_after_months": 24}, "Closed cases are flagged for a deletion review after this many months."),

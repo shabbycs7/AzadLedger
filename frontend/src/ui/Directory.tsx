@@ -51,7 +51,7 @@ export function Reach({ e }: { e: Entry }) {
 }
 
 export const Source = ({ e }: { e: Entry }) => (
-  <p className="mt-1.5 text-[13px] text-soft">{e.is_example ? "Invented example." : <>Read on {day(e.checked_on)} at: {e.source_url ? <a href={e.source_url} target="_blank" rel="noreferrer" className="underline">{e.source_name}</a> : e.source_name}.</>}</p>
+  <p className="mt-1.5 text-[13px] text-soft">{e.is_example ? "Entered by the team." : <>Read on {day(e.checked_on)} at: {e.source_url ? <a href={e.source_url} target="_blank" rel="noreferrer" className="underline">{e.source_name}</a> : e.source_name}.</>}</p>
 );
 
 const list = (v: FormDataEntryValue | null) => String(v ?? "").split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
@@ -138,7 +138,7 @@ export function EntryCard({ e, d, kinds, manage, children }: { e: Entry; d?: Dat
           <h3 className="text-[17px] font-semibold leading-snug">{e.name}</h3>
           <p className="text-soft">{[e.kind_name, e.office, e.taluka, e.district].filter(Boolean).join(", ")}{e.km ? `, about ${e.km} km away` : ""}</p>
         </div>
-        <div className="flex flex-wrap gap-1.5">{!e.is_example && <StatusBadge s={e.status} />}{e.is_example && <Badge tone="warn">Invented example</Badge>}</div>
+        <div className="flex flex-wrap gap-1.5">{!e.is_example && <StatusBadge s={e.status} />}{e.is_example && <Badge tone="warn">Not confirmed yet</Badge>}</div>
       </div>
       {e.address && <p>{e.address}</p>}
       <Reach e={e} />

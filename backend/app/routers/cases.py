@@ -27,7 +27,7 @@ from ..db import SessionLocal, get_db
 from ..enums import (ActorKind, CaseStatus, ClaimCategory, ClaimStatus, ConflictStatus, ConsentScope, DataSource, DatePrecision, EventVerification, EvidenceKind, EvidenceStatus, IdentityStatus, PriorityLevel, RecordKind, ReviewState,
                      ReviewStatus, ReviewType, SourceRelation, SourceType, TaskStatus, TxnKind, RehabCategory)
 from ..models import (AgentExecution, AgentMessage, AuditLog, Case, CaseNote, CaseRecord, Claim, DebtRecord, DebtTransaction, EmploymentTimelineEvent, EvidenceConflict, EvidenceDocument, FinancialAnalysis, HumanReview, LegalDocument, LegalReferral, OcrExtraction,
-                      PriorityAssessment, RehabilitationPlan, RehabilitationTask, User, WageRecord, WitnessStatement, WorkflowRun)
+                      PriorityAssessment, RehabilitationPlan, RehabilitationTask, SafetyAlert, User, WageRecord, WitnessStatement, WorkflowRun)
 from ..security import require
 from ..services import followups, lawyers
 from ..services.core import get_setting, notify, rs, set_status, users_with
@@ -110,7 +110,7 @@ def list_cases(q: str | None = None, status: CaseStatus | None = None, priority:
         like = f"%{q.strip()}%"
         from ..models import Worker
 
-        stmt = stmt.join(Worker, Worker.id == Case.worker_id).where(or_(Case.reference.ilike(like), Case.district.ilike(like), Worker.ledger_id.ilike(like), Worker.alias.ilike(like)))
+        stmt = stmt.join(Worker, Worker.id == Case.worker_id).where(or_(Case.reference.ilike(like), Case.district.ilike(like), Worker.ledger_id.ilike(like), Worker.id.in_([i for i, a in db.execute(select(Worker.id, Worker.alias).where(Worker.alias.is_not(None))) if q.strip().lower() in a.lower()])))
     for col, val in ((Case.status, status), (Case.priority_level, priority), (Case.district, district), (Case.work_type, work_type), (Case.immediate_danger, danger)):
         if val is not None:
             stmt = stmt.where(col == val)
@@ -142,7 +142,9 @@ def detail(case_id: uuid.UUID, db: Session = DB, user: User = READ) -> dict:
     comp = c.complaint
     kinds = {k.value for k in db.scalars(select(EvidenceDocument.kind).where(EvidenceDocument.case_id == c.id, EvidenceDocument.deleted_at.is_(None)))} | ({"STATEMENT"} if comp.original_statement else set())
     ref = db.scalar(select(LegalReferral).where(LegalReferral.case_id == c.id).order_by(LegalReferral.created_at.desc()).limit(1))
+    a = db.scalars(select(SafetyAlert).where(SafetyAlert.case_id == c.id, SafetyAlert.status != "CLOSED").order_by(SafetyAlert.created_at.desc())).unique().first()
     return {**z.case_row(c), "retention_review_on": z.iso(c.retention_review_on),
+            "safety": {"id": str(a.id), "reference": a.reference, "status": a.status, "has_location": bool(a.position), "accepted_by": a.seen_by.full_name if a.seen_by else None, "accepted_by_me": bool(a.seen_by_id) and a.seen_by_id == user.id} if a else None,
             "complaint": {"language": comp.language.value, "original_statement": comp.original_statement, "translation": comp.translation_en, "translation_status": comp.translation_status, "summary_worker_language": comp.ai_summary,
                           "summary_en": comp.ai_summary_en, "correction_note": comp.worker_correction_note, "confirmed_at": z.iso(comp.worker_confirmed_at), "missing": comp.missing_information, "channel": comp.channel, "answers": answers_in_english(comp.structured)},
             **z.case_children(db, c.id), "legal": legal_overview(db, c, kinds), "referral": z.referral_row(ref, now()) if ref else None}
@@ -155,6 +157,8 @@ class Reason(BaseModel):
 @router.post("/cases/{case_id}/unmask")
 def unmask(case_id: uuid.UUID, body: Reason, db: Session = DB, user: User = Depends(require("worker.identity.view"))) -> dict:
     c = get_case(db, case_id)
+    if c.protected_at and c.assigned_to_id != user.id and not user.can("case.assign"):
+        raise HTTPException(403, "This family is being threatened. Only the person assigned to the case, or a supervisor, can open the name and the place.")
     w = c.worker
     audit.record(db, "worker.identity_unmasked", user=user, entity=w, case_id=c.id, reason=body.reason)
     db.commit()

@@ -277,3 +277,20 @@ def test_letter_to_an_organisation_has_an_address_and_no_case_details(client, st
     code = (ROOT / "frontend" / "src" / "ui" / "Directory.tsx").read_text(encoding="utf-8")
     assert "https://mail.google.com/mail/?view=cm" in code and "mailto:" in code
 
+
+
+def test_public_link_lets_the_browser_write_down_the_voice(client, monkeypatch):
+    """On Vercel the speech models do not fit. The browser sends its words with the recording; the recording stays the original."""
+    from app.config import get_settings
+    assert client.get("/api/public/info").json()["voice_in_browser"] is False
+    monkeypatch.setattr(get_settings(), "voice_in_browser", True)
+    assert client.get("/api/public/info").json()["voice_in_browser"] is True
+    token = client.post("/api/intake/sessions", json={"language": "ur"}).json()["token"]
+    head = {"Authorization": f"Bearer {token}"}
+    sound = b"\x1a\x45\xdf\xa3" + b"\x00" * 64
+    r = client.post("/api/intake/voice", files={"file": ("voice", sound, "audio/webm")}, data={"heard": " مالک نے پچاس ہزار دیے "}, headers=head)
+    assert r.status_code == 200 and r.json()["transcript"] == "مالک نے پچاس ہزار دیے" and "Browser" in r.json()["method"]
+    assert client.post("/api/intake/voice", files={"file": ("voice", sound, "audio/webm")}, headers=head).json()["transcript"] is None
+    box = lambda text, want: client.post("/api/speech/field", json={"text": text, "want": want}, headers=head).json()["value"]  # noqa: E731
+    assert box("پچاس ہزار", "amount") == "50000" and box("2,00,000", "amount") == "200000" and box("zero three zero zero 1234567", "digits") is not None
+    assert box("مجھے نہیں پتا", "amount") is None

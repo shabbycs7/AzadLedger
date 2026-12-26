@@ -51,7 +51,7 @@ def test_human_claim_decision_is_recorded_and_not_overwritten_by_agents(client, 
     assert r.status_code == 200
     client.post(f"/api/cases/{c['id']}/refresh", headers=staff("caseworker"))
     after = next(x for x in detail(client, staff, c["id"])["claims"] if x["id"] == cl["id"])
-    assert after["status"] == "PARTIALLY_SUPPORTED" and after["proposed_status"] == "UNVERIFIED" and after["reviewed_by"]["name"] == "Iqra Demo"
+    assert after["status"] == "PARTIALLY_SUPPORTED" and after["proposed_status"] == "UNVERIFIED" and after["reviewed_by"]["name"] == "Iqra Laghari"
     assert after["original_wording"] and [h["proposal"] for h in after["history"]].count(False) >= 2
 
 

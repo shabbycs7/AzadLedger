@@ -13,6 +13,7 @@ from ..clock import now, today
 from ..db import get_db
 from ..enums import ConsentScope, ContactChannel, DirectoryKind, DirectoryStatus, FollowUpKind, FollowUpStatus, RehabCategory
 from ..models import CaseFollowUp, DirectoryContact, DirectoryEntry, RehabilitationPlan, RehabilitationTask, User
+from ..privacy import current_entry, entry_to_change
 from ..security import rate_limit, require
 from ..services import directory as d
 from ..services import followups as fu
@@ -95,11 +96,11 @@ def clean(body: EntryIn) -> dict:
     return v
 
 
-def get_entry(db: Session, entry_id: uuid.UUID) -> DirectoryEntry:
-    e = db.get(DirectoryEntry, entry_id)
+def get_entry(db: Session, entry_id: uuid.UUID, *, change: bool = False) -> DirectoryEntry:
+    e = current_entry(db, entry_id)
     if not e or e.deleted_at:
         raise HTTPException(404, "This entry was not found.")
-    return e
+    return entry_to_change(db, e) if change else e
 
 
 @router.post("/directory")
@@ -114,7 +115,7 @@ def add_entry(body: EntryIn, db: Session = DB, user: User = MANAGE) -> dict:
 
 @router.put("/directory/{entry_id}")
 def change_entry(entry_id: uuid.UUID, body: EntryIn, db: Session = DB, user: User = MANAGE) -> dict:
-    e = get_entry(db, entry_id)
+    e = get_entry(db, entry_id, change=True)
     data = clean(body)
     data["details"] = {**{k: v for k, v in e.details.items() if k in ("needs_cnic", "age_from", "age_to")}, **data["details"]}
     for k, v in data.items():
@@ -132,7 +133,7 @@ class StatusIn(BaseModel):
 
 @router.post("/directory/{entry_id}/status")
 def set_status(entry_id: uuid.UUID, body: StatusIn, db: Session = DB, user: User = MANAGE) -> dict:
-    e = get_entry(db, entry_id)
+    e = get_entry(db, entry_id, change=True)
     if body.status in (ST.AGREED, ST.ACTIVE_PARTNER) and not e.contacts and not e.is_synthetic:
         raise HTTPException(409, "First record that someone has spoken to them. An organisation is a partner only after it has agreed.")
     before, e.status = e.status.value, body.status
@@ -143,7 +144,7 @@ def set_status(entry_id: uuid.UUID, body: StatusIn, db: Session = DB, user: User
 
 @router.delete("/directory/{entry_id}")
 def remove_entry(entry_id: uuid.UUID, db: Session = DB, user: User = MANAGE) -> dict:
-    e = get_entry(db, entry_id)
+    e = get_entry(db, entry_id, change=True)
     e.deleted_at = now()
     audit.record(db, "directory.removed", user=user, entity=e, name=e.name)
     db.commit()
@@ -160,7 +161,7 @@ class ContactIn(BaseModel):
 @router.post("/directory/{entry_id}/contacts")
 def add_contact(entry_id: uuid.UUID, body: ContactIn, db: Session = DB, user: User = CONTACT) -> dict:
     """Records what a person did. Nothing is sent from here."""
-    e = get_entry(db, entry_id)
+    e = get_entry(db, entry_id, change=True)
     db.add(DirectoryContact(entry_id=e.id, by_id=user.id, at=now(), **body.model_dump()))
     if e.status == ST.LISTED:
         e.status = ST.CONTACTED

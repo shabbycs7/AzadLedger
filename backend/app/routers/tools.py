@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from .. import audit, get_voice_model, storage
 from ..clock import now
+from ..config import get_settings
 from ..db import get_db
 
 from ..models import IntakeSession, LawyerApplication, User
@@ -38,7 +39,7 @@ def someone(request: Request, db: Session = Depends(get_db), authorization: str 
         app = db.scalar(select(LawyerApplication).where(LawyerApplication.token_hash == digest))
         if app and app.updated_at > now() - timedelta(days=60):
             return
-    current_user(request, db, request.cookies.get("al_session"), request.cookies.get("al_working_as"), authorization, request.headers.get("x-azad-ledger"))
+    current_user(request, Response(), db, request.cookies.get("al_session"), request.cookies.get("al_working_as"), authorization, request.headers.get("x-azad-ledger"))
 
 
 def as_field(text: str, want: str) -> str | None:
@@ -68,6 +69,18 @@ def speech_to_text(file: UploadFile = File(), language: Literal["en", "ur", "sd"
     return {"text": text, "value": value, "note": None if value else f"Heard: “{text}”. That does not fit this box, so please type it."}
 
 
+class Spoken(BaseModel):
+    text: str = Field(max_length=2000)
+    want: Literal["number", "amount", "digits", "date"]
+
+
+@router.post("/speech/field", dependencies=[Depends(rate_limit("speech", 120, 3600)), Depends(someone)])
+def spoken_field(body: Spoken) -> dict:
+    """Words the browser has already written down, turned into the number or date a box needs."""
+    value = as_field(body.text, body.want)
+    return {"value": value, "note": None if value else f"Heard: “{body.text}”. That does not fit this box, so please type it."}
+
+
 class Texts(BaseModel):
     texts: list[str] = Field(max_length=40)
     language: Literal["en", "ur", "sd", "ps"] | None = None
@@ -86,12 +99,14 @@ def translate(body: Texts) -> dict:
 
 @router.get("/voice-model")
 def voice_model(user: User = Depends(current_user)) -> dict:
-    return get_voice_model.progress()
+    return {**get_voice_model.progress(), "in_browser": get_settings().voice_in_browser}
 
 
 @router.post("/voice-model")
 def fetch_voice_model(what: Literal["voice", "translate", "all"] = "all", user: User = Depends(require("admin.settings")), db: Session = Depends(get_db)) -> dict:
     """Downloads voice to text, the translation into English, or both, in the background. Only what is missing."""
+    if get_settings().voice_in_browser:
+        raise HTTPException(409, "The models do not fit on this website.")
     if get_voice_model.start(what):
         audit.record(db, "voice_model.download_started", user=user, what=what)
         db.commit()

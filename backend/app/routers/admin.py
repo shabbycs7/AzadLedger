@@ -14,6 +14,7 @@ from ..config import get_settings
 from ..db import get_db
 from ..enums import RoleCode
 from ..llm.client import LLMClient
+from ..privacy import ALL
 from ..models import AgentExecution, AuditLog, Case, DirectoryEntry, LawyerApplication, Notification, Role, SystemSetting, User
 from ..ocr import engine, speech
 from ..security import current_user, hash_password, require
@@ -89,7 +90,7 @@ def admin_overview(db: Session = DB, user: User = Depends(require("admin.users")
     orgs = [x for x in entries if x.kind.value in ("NGO", "LEGAL_AID", "SHELTER", "HUMAN_RIGHTS")]
     covered = {x.district for x in orgs if x.district}
     return {"applications_waiting": apps.get("SUBMITTED", 0), "applications": apps, "lawyers": len(roll), "licences_ending": soon, "organisations": len({x.name for x in orgs}), "offices": len(orgs), "never_contacted": sum(x.status.value == "LISTED" for x in entries), "partners": sum(x.status.value == "ACTIVE_PARTNER" for x in entries),
-            "services": len(entries) - len(orgs), "districts_without": [d for d in DISTRICTS if d not in covered], "staff": db.scalar(select(func.count()).select_from(User).where(User.is_active, User.deleted_at.is_(None))) or 0, "voice": get_voice_model.progress(), "reads_papers": engine.available()}
+            "services": len(entries) - len(orgs), "districts_without": [d for d in DISTRICTS if d not in covered], "staff": db.scalar(select(func.count()).select_from(User).where(User.is_active, User.deleted_at.is_(None))) or 0, "voice": {**get_voice_model.progress(), **({"ready": True} if get_settings().voice_in_browser else {})}, "reads_papers": engine.available()}
 
 
 @router.get("/admin/system")
@@ -97,7 +98,7 @@ def system(db: Session = DB, user: User = Depends(require("admin.settings"))) ->
     s = get_settings()
     saved = {x.key: x.value for x in db.scalars(select(SystemSetting))}
     return {"settings": [{"key": k, "value": saved.get(k, v), "description": d} for k, (v, d) in DEFAULT_SETTINGS.items()],
-            "services": {"language_model": LLMClient().mode, "reading_papers": "On this computer (PaddleOCR, Tesseract and number reader)" if engine.available() else "Off: a person reads every paper", "voice_to_text": "On this computer (Whisper Turbo and Omnilingual ASR)" if speech.available() else "Speech model not downloaded: a person writes recordings down", "dashboards": "Open without a password" if s.open_dashboards else "Sign-in needed", "demo_mode": s.demo_mode, "environment": s.app_env}}
+            "services": {"language_model": LLMClient().mode, "reading_papers": "On this computer (PaddleOCR, Tesseract and number reader)" if engine.available() else "Off: a person reads every paper", "voice_to_text": "In the visitor's browser (Google Chrome), Urdu and English" if s.voice_in_browser else "On this computer (Whisper Turbo and Omnilingual ASR)" if speech.available() else "Speech model not downloaded: a person writes recordings down", "dashboards": "Open without a password" if s.open_dashboards else "Sign-in needed", "demo_mode": s.demo_mode, "environment": s.app_env}}
 
 
 class SettingIn(BaseModel):
@@ -146,7 +147,7 @@ class UserIn(BaseModel):
 
 @router.post("/admin/users")
 def create_user(body: UserIn, db: Session = DB, user: User = Depends(require("admin.users"))) -> dict:
-    if db.scalar(select(User).where(func.lower(User.email) == body.email.lower())):
+    if db.scalar(select(User).where(func.lower(User.email) == body.email.lower()), execution_options=ALL):
         raise HTTPException(409, "An account with this email exists.")
     if body.role == RoleCode.LAWYER:
         raise HTTPException(400, "Lawyers join through the lawyer page, so that a person checks the licence first.")

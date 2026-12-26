@@ -130,7 +130,7 @@ def graph():
     with _lock:
         if _graph is None:
             url = get_settings().database_url.replace("postgresql+psycopg://", "postgresql://")
-            _pool = ConnectionPool(url, min_size=1, max_size=8, kwargs={"autocommit": True, "prepare_threshold": 0, "row_factory": dict_row}, open=True)
+            _pool = ConnectionPool(url, min_size=1, max_size=8, kwargs={"autocommit": True, "prepare_threshold": 0, "row_factory": dict_row}, open=True, check=ConnectionPool.check_connection)
             saver = PostgresSaver(_pool)
             saver.setup()
             _graph = _build().compile(checkpointer=saver)

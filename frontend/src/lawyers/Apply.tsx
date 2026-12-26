@@ -6,7 +6,7 @@ import { Link } from "react-router-dom";
 import { api, ApiError, tab } from "../lib/api";
 import { day } from "../lib/format";
 import { Button, Field, Loading, Notice, problem, Problem } from "../ui/kit";
-import { useVoiceSetup, VoiceCtx, VoiceLanguage } from "../ui/Voice";
+import { useVoiceSetup, VoiceCtx } from "../ui/Voice";
 
 export interface AppFile { id: string; kind: string; name: string; mime: string; size: number; at: string }
 export interface AppDetails {
@@ -38,19 +38,19 @@ export default function Apply() {
   const open = (x: App) => { tab.set("lawyer", x.token!); setToken(x.token!); setApp(x); };
   if (!info.data) return info.error ? <Problem error={info.error} /> : <Loading />;
   return (
-    <VoiceCtx.Provider value={{ ...voice, token, text: { ...voice.text, off: "Voice to text is not switched on here yet. Please type." } }}>
+    <VoiceCtx.Provider value={{ ...voice, silent: true }}>
       <div className="min-h-screen bg-white">
-        <header className="on-indigo bg-indigo-900 text-white"><div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-2"><Link to="/" className="flex items-center gap-2 text-[17px] font-semibold"><img src="/icon.svg" alt="" width={28} height={28} className="rounded ring-1 ring-white/40" />Azad Ledger Agent</Link>{token && <VoiceLanguage dark />}</div><div className="ajrak" aria-hidden /></header>
+        <header className="on-indigo bg-indigo-900 text-white"><div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-2"><Link to="/" className="flex items-center gap-2 text-[17px] font-semibold"><img src="/icon.svg" alt="" width={28} height={28} className="rounded ring-1 ring-white/40" />Azad Ledger Agent</Link></div><div className="ajrak" aria-hidden /></header>
         <main className="mx-auto max-w-5xl px-4 py-6">
           {err ? <Problem error={err} /> : null}
-          {!token || !app ? <Start info={info.data} open={open} fail={setErr} /> : ["DRAFT", "MORE_NEEDED"].includes(app.status) ? <Form key={app.id} info={info.data} app={app} token={token} setApp={setApp} /> : <Status app={app} close={() => { tab.set("lawyer", ""); setToken(null); setApp(null); }} />}
+          {!token || !app ? <Start open={open} fail={setErr} /> : ["DRAFT", "MORE_NEEDED"].includes(app.status) ? <Form key={app.id} info={info.data} app={app} token={token} setApp={setApp} /> : <Status app={app} close={() => { tab.set("lawyer", ""); setToken(null); setApp(null); }} />}
         </main>
       </div>
     </VoiceCtx.Provider>
   );
 }
 
-function Start({ info, open, fail }: { info: FormInfo; open: (x: App) => void; fail: (e: unknown) => void }) {
+function Start({ open, fail }: { open: (x: App) => void; fail: (e: unknown) => void }) {
   const [again, setAgain] = useState(false);
   const [bad, setBad] = useState("");
   const enter = async (e: FormEvent<HTMLFormElement>) => {
@@ -72,7 +72,6 @@ function Start({ info, open, fail }: { info: FormInfo; open: (x: App) => void; f
         <ul className="mt-1 list-disc ps-5 text-[16px]"><li>Your bar licence, as a photo or PDF</li><li>Your CNIC number and office address</li><li>Your work experience and one referee we can call</li></ul>
         <h2 className="mt-6 text-[20px] font-semibold">What happens then</h2>
         <ol className="mt-1 list-decimal ps-5 text-[16px]"><li>An administrator reads your application and checks the licence with the bar council.</li><li>If something is missing, you see what to add.</li><li>After approval you can sign in. You see only the cases given to you.</li></ol>
-        {info.demonstration && <div className="mt-6"><Notice tone="warn">This is a demonstration copy. Use invented details, not your real CNIC or licence.</Notice></div>}
       </div>
       <div className="rounded-xl border-2 border-line p-5 md:self-start">
         <h2 className="text-[19px] font-semibold">Already applied?</h2>
@@ -180,7 +179,6 @@ function Form({ info, app, token, setApp }: { info: FormInfo; app: App; token: s
     <>
       <div className="flex flex-wrap items-baseline justify-between gap-2"><h1 className="text-[28px] font-semibold">Lawyer application</h1><p className="text-soft"><span className="num font-medium text-ink">{app.reference}</span> <span role="status">{saved === "saving" ? "Saving…" : saved === "saved" ? "Saved" : ""}</span></p></div>
       {app.status === "MORE_NEEDED" && <div className="mt-3"><Notice tone="warn"><strong>The administrator asks:</strong> {app.note}</Notice></div>}
-      {info.demonstration && <p className="mt-1 text-haldi-800">Demonstration copy: use invented details.</p>}
       <nav aria-label="Parts of the application" className="my-5 flex gap-1 overflow-x-auto">{STEPS.map((n, i) => <button key={n} type="button" aria-current={i === step ? "step" : undefined} onClick={() => go(i)} className={clsx("flex shrink-0 items-center gap-2 rounded-md px-3 py-2 font-medium", i === step ? "bg-indigo-900 text-white" : "bg-mist hover:bg-indigo-100")}><span className="num">{i + 1}</span>{n}</button>)}</nav>
       <p className="mb-3 text-soft">A red star means it is needed.</p>
       <div id="part">{bodies[step]}</div>

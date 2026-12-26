@@ -3,7 +3,9 @@ import { LogOut, Mic, Square, Volume2 } from "lucide-react";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError, tab } from "../lib/api";
+import { byBrowser, cannot, hear, type Hearing, PHONE, type Trouble } from "../lib/hear";
 import type { Lang } from "../lib/types";
+import { VOICE_LANGS, VoiceCtx } from "../ui/Voice";
 import type { Key } from "./i18n";
 
 export type T = (k: Key, v?: Record<string, string | number>) => string;
@@ -18,11 +20,9 @@ export const message = (e: unknown) => (e instanceof ApiError ? e.message : "Som
 /** Closes the page fast and leaves nothing behind in this tab. */
 const leave = () => {
   tab.clear();
+  void fetch("/api/public/leave", { method: "POST", keepalive: true, credentials: "same-origin" }).catch(() => {}); // this browser also forgets what was entered in it
   window.location.replace("https://www.google.com/search?q=weather");
 };
-
-/** True when the demonstration is opened through a public link and not on the computer that runs it. */
-const ONLINE = !["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
 
 export function Bar({ children, wide }: { children?: ReactNode; wide?: boolean }) {
   const { t } = useT();
@@ -34,7 +34,6 @@ export function Bar({ children, wide }: { children?: ReactNode; wide?: boolean }
       </div>
       {children}
       <div className="ajrak" aria-hidden />
-      {ONLINE && <p className="bg-haldi-100 px-4 py-1 text-center text-[15px] text-haldi-800">{t("demoOnline")}</p>}
     </header>
   );
 }
@@ -62,57 +61,95 @@ export function Listen({ text, label }: { text: string; label?: boolean }) {
   return <button type="button" onClick={say} aria-label={t("listen")} className="flex shrink-0 items-center gap-2 rounded-full border-2 border-indigo-200 bg-white p-2 text-[16px] font-semibold text-indigo-700 hover:bg-indigo-50"><Volume2 size={22} aria-hidden />{label && t("listen")}</button>;
 }
 
-/** Records the voice, sends it to be written down on this computer, and hands back the draft text. The recording itself is always kept. */
-export function Speak({ token, small, onText }: { token: string; small?: boolean; onText: (text: string | null) => void }) {
+/** Records the voice and hands back the draft text. On the full app this computer writes the words down; on the public link the browser does. */
+export function Speak({ token, small, onText, keep }: { token?: string; small?: boolean; onText: (text: string | null) => void; keep?: (recording: File) => void }) {
   const { t } = useT();
+  const { lang: say, setLang: setSay } = useContext(VoiceCtx);
   const rec = useRef<MediaRecorder | null>(null);
+  const ear = useRef<Hearing | null>(null);
+  const [online, setOnline] = useState(false);
   const [mode, setMode] = useState<"idle" | "rec" | "send">("idle");
   const [secs, setSecs] = useState(0);
   const [note, setNote] = useState("");
+  const [live, setLive] = useState("");
+  useEffect(() => { void byBrowser().then(setOnline); }, []);
   useEffect(() => {
     if (mode !== "rec") return;
     const i = setInterval(() => setSecs((s) => s + 1), 1000);
     return () => clearInterval(i);
   }, [mode]);
-  useEffect(() => () => { rec.current?.stream.getTracks().forEach((x) => x.stop()); }, []);
-  const toggle = async () => {
-    if (mode === "rec") return rec.current?.stop();
-    setNote("");
-    setSecs(0);
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const type = ["audio/webm", "audio/mp4", "audio/ogg"].find((m) => MediaRecorder.isTypeSupported(m));
-      const r = new MediaRecorder(stream, { mimeType: type, audioBitsPerSecond: 32000 });
-      const parts: Blob[] = [];
-      r.ondataavailable = (e) => parts.push(e.data);
-      r.onstop = async () => {
-        stream.getTracks().forEach((x) => x.stop());
-        setMode("send");
-        try {
-          const f = new FormData();
-          f.append("file", new File(parts, "voice", { type }));
-          const res = await api.post<{ transcript: string | null }>("/intake/voice", f, token);
-          setNote(t(res.transcript ? "voiceText" : "voiceSaved"));
-          onText(res.transcript);
-        } catch (e) {
-          setNote(message(e));
-        }
-        setMode("idle");
-      };
-      rec.current = r;
-      r.start();
-      setMode("rec");
-    } catch {
-      setNote(t("noMic"));
+  useEffect(() => () => { rec.current?.stream.getTracks().forEach((x) => x.stop()); void ear.current?.stop(); }, []);
+
+  const send = async (parts: Blob[], type: string | undefined, heard?: string) => {
+    const f = new FormData();
+    const file = new File(parts, "voice", { type });
+    f.append("file", file);
+    if (keep) { // no form is open yet: the page keeps the recording and sends it together with the alert
+      keep(file);
+      if (online) return { transcript: heard || null };
+      f.append("language", say);
+      return api.post<{ text: string | null }>("/speech", f).then((x) => ({ transcript: x.text }));
     }
+    if (heard) f.append("heard", heard);
+    return api.post<{ transcript: string | null }>("/intake/voice", f, token);
+  };
+  const why = (trouble: Trouble | null, saved: boolean) => t(trouble === "language" ? "voiceOnlyTwo" : trouble === "browser" ? "voiceChrome" : trouble === "microphone" ? "noMic" : saved && !trouble ? "voiceSaved" : "voiceNone");
+
+  const finish = async (parts: Blob[], type?: string) => {
+    setMode("send");
+    const e = ear.current;
+    ear.current = null;
+    const got = e ? await e.stop() : { text: "", trouble: online ? cannot(say) : null };
+    setLive("");
+    try {
+      const res = parts.length ? await send(parts, type, got.text) : { transcript: got.text || null };
+      const text = res.transcript ?? (got.text || null);
+      setNote(text ? t("voiceText") : why(got.trouble, parts.length > 0));
+      onText(text);
+    } catch (x) {
+      // the words are more important than the recording: keep them even if the recording could not be sent
+      setNote(got.text ? t("voiceText") : message(x));
+      if (got.text) onText(got.text);
+    }
+    setMode("idle");
+  };
+
+  const toggle = async () => {
+    if (mode === "rec") return rec.current?.state === "recording" ? rec.current.stop() : void finish([]);
+    setNote("");
+    setLive("");
+    setSecs(0);
+    const listen = online && !cannot(say);
+    if (!(listen && PHONE)) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const type = ["audio/webm", "audio/mp4", "audio/ogg"].find((m) => MediaRecorder.isTypeSupported(m));
+        const r = new MediaRecorder(stream, { mimeType: type, audioBitsPerSecond: 32000 });
+        const parts: Blob[] = [];
+        r.ondataavailable = (e) => parts.push(e.data);
+        r.onstop = () => { stream.getTracks().forEach((x) => x.stop()); void finish(parts, type); };
+        rec.current = r;
+        r.start();
+      } catch {
+        return setNote(t("noMic"));
+      }
+    } else rec.current = null;
+    if (listen) ear.current = hear(say, setLive, () => { if (PHONE && ear.current) void finish([]); });
+    setMode("rec");
   };
   const Icon = mode === "rec" ? Square : Mic;
   return (
     <div className={clsx(small && "contents")}>
-      <button type="button" onClick={toggle} disabled={mode === "send"} className={clsx(small ? "flex shrink-0 items-center gap-2 rounded-lg border-2 px-4 text-[18px] font-semibold" : clsx(BIG, "justify-center py-5 text-[22px]"), mode === "rec" ? "border-madder-700 bg-madder-700 text-white" : "border-madder-700 text-madder-800 hover:bg-madder-50 disabled:opacity-60")}>
+      {online && !small && (
+        <div role="radiogroup" aria-label={t("iSpeak")} className="mb-2 flex flex-wrap items-center gap-2"><span className="text-[17px] font-medium">{t("iSpeak")}:</span>
+          {VOICE_LANGS.map(([k, name]) => <button key={k} type="button" role="radio" aria-checked={say === k} disabled={mode !== "idle"} onClick={() => setSay(k)} lang={k} className={clsx("rounded-full border-2 px-3.5 py-1 text-[17px] font-semibold disabled:opacity-60", say === k ? "border-indigo-900 bg-indigo-900 text-white" : "border-indigo-200 bg-white text-indigo-900 hover:bg-indigo-50")}>{name}</button>)}
+        </div>
+      )}
+      <button type="button" onClick={() => void toggle()} disabled={mode === "send"} className={clsx(small ? "flex shrink-0 items-center gap-2 rounded-lg border-2 px-4 text-[18px] font-semibold" : clsx(BIG, "justify-center py-5 text-[22px]"), mode === "rec" ? "border-madder-700 bg-madder-700 text-white" : "border-madder-700 text-madder-800 hover:bg-madder-50 disabled:opacity-60")}>
         <Icon aria-hidden fill={mode === "rec" ? "currentColor" : "none"} size={small ? 22 : 28} />{mode === "rec" ? <>{t("stop")} <span className="num">{Math.floor(secs / 60)}:{String(secs % 60).padStart(2, "0")}</span></> : t("speak")}
       </button>
-      {!small && mode === "idle" && !note && <p className="mt-1.5 text-center text-[16px] text-soft">{t("speakHint")}</p>}
+      {!small && mode === "idle" && !note && <p className="mt-1.5 text-center text-[16px] text-soft">{t("speakHint")}{online && <> {t("voiceGoogle")}</>}</p>}
+      {live && <p dir="auto" aria-live="polite" className="mt-2 rounded-lg border-2 border-indigo-200 bg-white px-4 py-2 text-[19px]">{live}</p>}
       {(mode === "send" || note) && <p role="status" className={clsx("mt-2 rounded-lg bg-indigo-50 px-4 py-2 text-[17px]", small && "order-last w-full")}>{mode === "send" ? t("writingDown") : note}</p>}
     </div>
   );

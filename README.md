@@ -43,6 +43,16 @@ Everything written or spoken in Urdu, Sindhi or Pashto has its English under it 
 4. **Follow-ups** start by themselves: check-ins after 3, 14 and 30 days, the lawyer's 7-day target, support tasks and calls to NGOs, all in one list.
 5. **The rehabilitation plan** suggests shelters, jobs, training, money support, papers, health care and schools near the family, with the reason, the phone number and the source.
 
+## Government offices and life after rescue
+
+**NGO dashboard, Government help and supports:** the District Vigilance Committee of each district (always "Not checked yet" until a person has called), the cases a person has checked and that are ready for it, what was sent to an office, its number, its reply and a reminder, a PDF with totals and no names, and public contacts. The app sends nothing, and it claims no partnership. A signed-in owner's PDF counts only cases entered by people; without sign-in the PDF says "Not for sending".
+
+**NGO dashboard, Rehab support:** a checklist for each family (health, birth certificate, CNIC, BISP, registered job, SESSI, school), recommended jobs and training, a job safety check, and check-ins after one, three and six months. BISP opens after the CNIC, SESSI after a registered job.
+
+## When a family is threatened
+
+The red button **I am being threatened** is on the first page and on the case page. It shows 15 and 1099 first, then sends a quiet alert to **NGO dashboard, Family safety**. There a person takes responsibility, sees how the family can be reached safely, opens the current location if the family shared it (only the person who accepted the alert can), finds the nearest shelters, writes down each step and closes the alert. The case is protected from that moment. With **Check that I am safe** a family sets a timer; if nobody presses "I am safe" in time, the team gets an alert. The software calls nobody, so people must watch the page. Details: [docs/SECURITY.md](docs/SECURITY.md).
+
 ## Lawyers
 
 A lawyer applies online with licence, CNIC, contact, practice, education, work experience, referees, papers and two questions about trust. The computer reads the licence photo and shows whether the number and name are on it. That is only a hint. An administrator must tick five checks and write who was asked at the bar council before **Approve** works. The administrator can also ask for more, or say no with a reason.
@@ -144,7 +154,7 @@ Open `backend\.env`, set `OPEN_DASHBOARDS=false` and restart the backend. The si
 | 7-day lawyer follow-up, reassignment, second escalation | Working |
 | Legal knowledge base: 47 records from 11 laws and procedures, with sources | Working. Wording needs a lawyer's check |
 | PostgreSQL, 53 tables, migrations, encryption, roles, consent, audit | Working |
-| 280 automated tests on a real PostgreSQL database | Passing |
+| 281 automated tests on a real PostgreSQL database | Passing |
 | AI language model | Optional and off. Tested only against a simulated service |
 | Docker files for the whole system | Written, not test-run |
 | Windows scripts | Written, not test-run on Windows. The same commands were run on Linux |
@@ -165,13 +175,23 @@ LLM_MODEL=qwen2.5:7b
 
 **Exact wording of the laws.** Run `python -m app.legal.import_official`. See [docs/LEGAL_SOURCES.md](docs/LEGAL_SOURCES.md).
 
+## Put it online for good (Vercel)
+
+Double-click `deploy_to_vercel.bat`. It sends this project to https://azad-ledger.vercel.app. The link is always the same and works when this computer is off. Run it again after you change something in the project.
+
+- It needs the Vercel account that owns the project `azad-ledger`.
+- `vercel/KEEP_PRIVATE.json` holds the password of the online database. Keep it and do not share it. Without it the link starts again with the invented cases only.
+- Voice to text on the link works in Google Chrome, in Urdu and English. The browser sends the sound to Google, which sends the words back. On this computer the app's own models listen and nothing leaves it.
+- Not on the link, because the models are too big: translation into English, voice in Sindhi and Pashto, and the best reader for printed Urdu and Sindhi words. They work on this computer.
+- Everyone with the link can open the dashboards without a password, but sees only the invented examples and what they entered themselves. You see everything after signing in at `/staff/owner`. The email and password are shown at the end of `deploy_to_vercel.bat` and saved in `KEEP_PRIVATE.json`.
+
 ## Share it online with a link
 
 Double-click `share_online_windows.bat`, type Y, and wait for **YOUR LINK**. Anyone can open that link in a browser, also on a phone. The app still runs on your computer. Cloudflare's free link tool carries the visitors to it, and no account is needed.
 
 - The link works only while the window is open and the computer is on and online. Each start gives a new link.
 - Close the normal black windows of the app first.
-- Everyone with the link can open all dashboards without a password. Share invented cases only.
+- Everyone with the link can open the dashboards without a password, but sees only the invented examples and what they entered themselves.
 - This is for demonstrations. Real cases need sign-in, a proper server and a security test first.
 
 ## Known limitations

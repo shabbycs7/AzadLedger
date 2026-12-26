@@ -350,7 +350,7 @@ def submit(db: Session, session: IntakeSession, *, consents: dict[str, bool], co
     db.flush()
     code = random_code(8)
     case = Case(reference=f"C{now().year % 100}-{random_code(6)}", access_code_hash=hash_password(code), worker_id=worker.id, immediate_danger=session.danger_flag,
-                work_type=a.get("work_type"), district=a.get("district"), wants_legal_help="LEGAL" in (a.get("needs") or []), is_synthetic=synthetic, submitted_at=now())
+                work_type=a.get("work_type"), district=a.get("district"), wants_legal_help="LEGAL" in (a.get("needs") or []), is_synthetic=synthetic, visitor_key=session.visitor_key, submitted_at=now())
     db.add(case)
     db.flush()
     case.worker = worker
